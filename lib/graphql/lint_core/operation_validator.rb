@@ -74,6 +74,8 @@ module GraphQL
         @schema = loaded_schema.schema
         @timeout = timeout
         @max_errors = max_errors
+        # The default warden hides types that no root type leads to, and validation then says that they do not exist.
+        @warden = GraphQL::Schema::Warden::NullWarden.new(context: GraphQL::Query::NullContext.instance, schema: @schema)
         @validator = GraphQL::StaticValidation::Validator.new(schema: @schema,
           rules: VALIDATION_RULES)
       end
@@ -92,9 +94,7 @@ module GraphQL
       end
 
       def validate_unit(unit)
-        # The warden finds the reachable types once and keeps them, which takes long in a large schema.
         query = GraphQL::Query.new(@schema, document: unit.document, warden: @warden)
-        @warden ||= query.warden
         @validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map do |error|
           diagnostic(error.to_h, unit)
         end

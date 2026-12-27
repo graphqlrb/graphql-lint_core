@@ -99,6 +99,15 @@ class LintCoreOperationsTest < Minitest::Test
     assert_empty diagnostics.first.operations
   end
 
+  def test_types_that_no_root_type_leads_to_exist
+    loaded = Core::SchemaLoader.load("-", stdin: StringIO.new("type Query { ok: Int } type Payload { id: ID, kind: Kind } enum Kind { A }"))
+    set = document_set("payload.graphql" => "fragment P on Payload { id kind missing } fragment M on Missing { id }")
+    messages = Core::OperationValidator.new(loaded).validate(set).map(&:message)
+    assert_equal 2, messages.size
+    assert_match(/Field 'missing' doesn't exist on type 'Payload'/, messages.first)
+    assert_match(/No such type Missing/, messages.last)
+  end
+
   def test_undefined_variables_in_one_of_objects_are_reported
     set = document_set("query.gql" => "query Q { choose(input: { tag: $undefined }) }")
     loaded = Core::SchemaLoader.load("-", stdin: StringIO.new("type Query { choose(input: Choice): Int } input Choice @oneOf { tag: Int }"))
