@@ -92,7 +92,9 @@ module GraphQL
       end
 
       def validate_unit(unit)
-        query = GraphQL::Query.new(@schema, document: unit.document)
+        # The warden finds the reachable types once and keeps them, which takes long in a large schema.
+        query = GraphQL::Query.new(@schema, document: unit.document, warden: @warden)
+        @warden ||= query.warden
         @validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map do |error|
           diagnostic(error.to_h, unit)
         end
