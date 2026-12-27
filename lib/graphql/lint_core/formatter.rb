@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "uri"
+require "erb"
 
 module GraphQL
   module LintCore
@@ -97,7 +97,7 @@ module GraphQL
         location = {}
         if record.location&.path
           position = record.location
-          uri = URI::DEFAULT_PARSER.escape(position.path.tr("\\", "/"), /[^A-Za-z0-9._~\/-]/)
+          uri = position.path.tr("\\", "/").split("/", -1).map { |name| ERB::Util.url_encode(name) }.join("/")
           physical = { artifactLocation: { uri: uri } }
           if position.line
             physical[:region] = { startLine: position.line, startColumn: position.column,
