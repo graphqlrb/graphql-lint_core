@@ -181,6 +181,30 @@ class TestCoreIntegration < Minitest::Test
     assert result.index.find("Choice").one_of?
   end
 
+  def test_git_errors_say_what_to_fetch
+    Dir.mktmpdir do |dir|
+      origin, shallow, partial = %w[origin shallow partial].map { |name| File.join(dir, name) }
+      git = ->(*args) { system("git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args, out: File::NULL, err: File::NULL, exception: true) }
+      git.("init", origin)
+      git.("-C", origin, "config", "uploadpack.allowFilter", "true")
+      %w[a b].each do |field|
+        File.write(File.join(origin, "schema.graphql"), "type Query { #{field}: Int }")
+        git.("-C", origin, "add", ".")
+        git.("-C", origin, "commit", "-m", field)
+      end
+      git.("clone", "--depth", "1", "file://#{origin}", shallow)
+      git.("clone", "--filter=blob:none", "file://#{origin}", partial)
+      message = ->(repository) do
+        Core::SchemaLoader.load("git:HEAD~1:schema.graphql", repository: repository).diagnostics.map(&:message).join
+      end
+
+      assert_empty message.(origin)
+      assert_match(/does not have the revision "HEAD~1".*fetch-depth/, message.(shallow))
+      assert_match(/partial clone lacks the file; run `git show \h+:schema\.graphql`/, message.(partial))
+      assert_match(/not a git repository/, message.(dir))
+    end
+  end
+
   def test_accepts_definitions_of_built_in_directives
     sdl = <<~GRAPHQL
       directive @oneOf on INPUT_OBJECT

@@ -10,4 +10,5 @@
 - Report operations that the specification forbids but GraphQL-Ruby accepts, such as fields of different types under one name. GraphQL-Ruby printed a warning to standard output, which also broke the JSON format.
 - Accept a schema that defines built-in directives, such as `directive @oneOf on INPUT_OBJECT`, in the way the specification does. Some tools print them, and Linear's public schema could not be loaded.
 - Accept fragments on types that no root type leads to, such as the payload of a webhook. The message said that the type did not exist.
+- Say which revision of a `git:` source is missing and how to fetch it. In a CI job that fetches one commit, the message was `fatal: Needed a single revision`.
 - Render SARIF without a warning about an obsolete URI method on Ruby 3.4 and later.

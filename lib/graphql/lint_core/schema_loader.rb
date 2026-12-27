@@ -129,7 +129,9 @@ module GraphQL
         if !ref.is_a?(String) || ref.empty? || ref.start_with?("-") || !pattern.is_a?(String) || pattern.empty?
           raise InputError, "Git input must use git:<ref>:<path or glob>."
         end
-        commit = git("rev-parse", "--verify", "--end-of-options", "#{ref}^{commit}").strip
+        commit = git("rev-parse", "--verify", "--quiet", "--end-of-options", "#{ref}^{commit}",
+          silent_error: "this clone does not have the revision #{ref.inspect}. If it exists, fetch it first; " \
+            "actions/checkout fetches only one commit unless `fetch-depth` is 0.").strip
         flags = File::FNM_PATHNAME | File::FNM_EXTGLOB
         files = git("ls-tree", "-r", "-z", "--name-only", commit).split("\0")
         matches = files.select { |path| File.fnmatch?(pattern, path, flags) }.sort
@@ -138,9 +140,14 @@ module GraphQL
         matches.map { |path| source("#{path}@#{ref}", git("show", "#{commit}:#{path}"), :git) }
       end
 
-      def git(*args)
+      def git(*args, silent_error: nil)
         text, error, status = Open3.capture3({ "GIT_NO_LAZY_FETCH" => "1" }, "git", "-C", @repository, *args, binmode: true)
-        raise InputError, "Git input failed: #{error.strip.force_encoding(Encoding::UTF_8).scrub}" unless status.success?
+        unless status.success?
+          error = error.strip.force_encoding(Encoding::UTF_8).scrub
+          error = silent_error if error.empty?
+          error += ". This partial clone lacks the file; run `git #{args.join(" ")}` to download it." if error.include?("bad object")
+          raise InputError, "Git input failed: #{error}"
+        end
 
         text.force_encoding(Encoding::UTF_8)
       end
