@@ -179,10 +179,7 @@ module GraphQL
 
       def parse(source)
         GraphQL.parse(source.parse_text, filename: source.path).definitions.reject do |node|
-          generated_one_of = %i[ruby introspection].include?(source.kind) &&
-            node.is_a?(Nodes::DirectiveDefinition) && node.name == "oneOf" &&
-            node.arguments.empty? && !node.repeatable && node.locations.map(&:name) == ["INPUT_OBJECT"]
-          generated_one_of
+          node.is_a?(Nodes::DirectiveDefinition) && standard_directive?(node)
         end.tap do |definitions|
           stack = definitions.dup
           until stack.empty?
@@ -199,6 +196,18 @@ module GraphQL
       rescue SystemStackError
         diagnostic("syntax-error", "Schema nesting is too deep.", location: Location.new(path: source.path, line: 1, column: 1))
         []
+      end
+
+      # Some tools print the built-in directives. An older printer omits the locations that were added later.
+      def standard_directive?(node)
+        standard = SchemaIndex::STANDARD_DIRECTIVES.find { |directive| directive.name == node.name }
+        standard && !node.repeatable && node.locations.any? &&
+          (node.locations.map(&:name) - standard.locations.map(&:name)).empty? &&
+          argument_types(node) == argument_types(standard)
+      end
+
+      def argument_types(directive)
+        directive.arguments.to_h { |argument| [argument.name, argument.type&.to_query_string&.delete_suffix("!")] }
       end
 
       def missing_type?(type)

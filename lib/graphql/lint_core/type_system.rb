@@ -11,7 +11,7 @@ module GraphQL
       MESSAGES = {
         executable_definition: "Executable definitions cannot be included in a schema.",
         builtin_scalar: "Built-in scalar `%{name}` cannot be redefined.",
-        builtin_directive: "Built-in directive `@%{name}` cannot be redefined.",
+        builtin_directive: "Built-in directive `@%{name}` cannot be redefined with other arguments or locations.",
         invalid_extension: "Extension `%{name}` must match an existing type of the same kind.",
         duplicate_schema: "There may only be one schema definition.",
         duplicate_root: "The %{root} root is defined more than once.",

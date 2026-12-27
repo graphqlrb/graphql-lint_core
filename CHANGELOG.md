@@ -8,4 +8,5 @@
 - When several files define a fragment of the same name, use the one that the file imports with a `#import "path"` comment.
 - Validate operations faster when some of them are invalid. The 1,127 documents of GitLab's frontend take 5 s of CPU time instead of 8 s.
 - Report operations that the specification forbids but GraphQL-Ruby accepts, such as fields of different types under one name. GraphQL-Ruby printed a warning to standard output, which also broke the JSON format.
+- Accept a schema that defines built-in directives, such as `directive @oneOf on INPUT_OBJECT`, in the way the specification does. Some tools print them, and Linear's public schema could not be loaded.
 - Render SARIF without a warning about an obsolete URI method on Ruby 3.4 and later.

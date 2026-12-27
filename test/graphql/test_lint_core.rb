@@ -181,6 +181,23 @@ class TestCoreIntegration < Minitest::Test
     assert result.index.find("Choice").one_of?
   end
 
+  def test_accepts_definitions_of_built_in_directives
+    sdl = <<~GRAPHQL
+      directive @oneOf on INPUT_OBJECT
+      directive @deprecated(reason: String! = "No longer supported") on FIELD_DEFINITION | ENUM_VALUE
+      input Choice @oneOf { a: Int }
+      type Query { value(choice: Choice, old: Int @deprecated): Int }
+    GRAPHQL
+    result = Core::SchemaLoader.load("-", stdin: StringIO.new(sdl))
+    assert_empty result.diagnostics.map(&:message)
+    assert result.index.find("@oneOf").builtin?
+
+    ["@oneOf on OBJECT", "@oneOf(a: Int) on INPUT_OBJECT", "@skip(if: String!) on FIELD", "@oneOf repeatable on INPUT_OBJECT"].each do |definition|
+      result = Core::SchemaLoader.load("-", stdin: StringIO.new("directive #{definition} type Query { value: Int }"))
+      assert_equal ["TS-15"], result.diagnostics.map { |diagnostic| diagnostic.data[:check] }, definition
+    end
+  end
+
   def test_executable_directive_argument_types_are_reachable
     sdl = "directive @toggle(choice: Choice) on FIELD enum Choice { ON OFF } type Query { ok: Boolean }"
     result = Core::SchemaLoader.load("-", stdin: StringIO.new(sdl))
