@@ -117,9 +117,9 @@ class TestSchemaInputs < Minitest::Test
     Dir.mktmpdir do |dir|
       path = File.join(dir, "introspection.json")
       data = schema.as_json
-      [data, data.fetch("data")].each do |payload|
+      [data, data.fetch("data")].product(["introspection:#{path}", path]).each do |payload, source|
         File.write(path, JSON.generate(payload))
-        loaded = Core::SchemaLoader.load("introspection:#{path}")
+        loaded = Core::SchemaLoader.load(source)
         refute loaded.fatal?, loaded.diagnostics.map(&:message).join("\n")
         assert_equal "Int", loaded.index.find("Query.answer").type.to_s
         assert_nil loaded.index.find("Query.answer").location

@@ -76,7 +76,11 @@ module GraphQL
           ["stdin", nil]
         elsif entry.is_a?(String) && !entry.empty?
           prefix, rest = entry.split(":", 2)
-          SOURCE_KINDS.include?(prefix) && rest ? [prefix, rest] : ["sdl", entry]
+          if SOURCE_KINDS.include?(prefix) && rest
+            [prefix, rest]
+          else
+            [entry.end_with?(".json") ? "introspection" : "sdl", entry]
+          end
         else
           raise InputError, "A schema source is required."
         end

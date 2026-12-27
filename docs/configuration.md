@@ -7,7 +7,7 @@ Add `version: 1` to the product's YAML file. Each CLI searches from the current 
 
 ## Schema sources
 
-Use a file, a glob, or `sdl:PATH` to read SDL. A single `-` reads SDL from standard input. Use `git:REF:PATH` to read a file from a local Git revision, `introspection:PATH` for introspection JSON, or `ruby:ClassName` after loading the schema's Ruby code. A schema mapping can supply `sources` and a list of SDL files under `prelude`.
+Use a file, a glob, or `sdl:PATH` to read SDL. A single `-` reads SDL from standard input. Use `git:REF:PATH` to read a file from a local Git revision, a `.json` file or `introspection:PATH` for introspection JSON, or `ruby:ClassName` after loading the schema's Ruby code. A schema mapping can supply `sources` and a list of SDL files under `prelude`.
 
 ## Linter settings
 
