@@ -17,6 +17,11 @@ module GraphQL
     class SchemaLoader
       Nodes = GraphQL::Language::Nodes
       SOURCE_KINDS = %w[sdl git ruby introspection stdin].freeze
+      # Unless they are off, graphql-ruby prints a warning to standard output for these errors and accepts the operation.
+      LEGACY_RULES = %i[
+        allow_legacy_invalid_empty_selections_on_union allow_legacy_invalid_field_conflicts
+        allow_legacy_invalid_return_type_conflicts allow_legacy_invalid_variable_usages
+      ].freeze
       NULL_RESOLVER = ->(*) { raise InputError, "An SDL schema is for static validation only." }
 
       def self.load(input, **options)
@@ -202,7 +207,9 @@ module GraphQL
       end
 
       def build(document)
-        GraphQL::Schema::BuildFromDefinition.from_document(GraphQL::Schema, document, default_resolve: NULL_RESOLVER)
+        schema = GraphQL::Schema::BuildFromDefinition.from_document(GraphQL::Schema, document, default_resolve: NULL_RESOLVER)
+        LEGACY_RULES.each { |rule| schema.public_send(rule, false) if schema.respond_to?(rule) }
+        schema
       rescue StandardError, SystemStackError => error
         diagnostic("schema-build-error", "Cannot build schema: #{error.message}")
         nil

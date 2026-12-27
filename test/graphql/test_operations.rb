@@ -79,6 +79,19 @@ class LintCoreOperationsTest < Minitest::Test
     refute set.diagnostics.last.fatal
   end
 
+  def test_selections_that_graphql_ruby_only_warns_about_are_errors
+    loaded = Core::SchemaLoader.load("-", stdin: StringIO.new(<<~GRAPHQL))
+      type Query { search: Result }
+      union Result = User | Team
+      type User { size: Int }
+      type Team { size: Int! }
+    GRAPHQL
+    set = document_set("query.gql" => "query Q { search { ... on User { size } ... on Team { size } } }")
+    diagnostics = Core::OperationValidator.new(loaded).validate(set)
+    assert_equal [["spec/overlapping-fields-can-be-merged", "query.gql"]],
+      diagnostics.map { |diagnostic| [diagnostic.rule_id, diagnostic.location.path] }
+  end
+
   def test_unreferenced_fragments_are_validated
     set = document_set("unused.graphql" => "fragment Unused on Query { missing }")
     diagnostics = Core::OperationValidator.new(schema).validate(set)

@@ -6,4 +6,6 @@
 - Find the positions of names in time proportional to the size of a schema. Linting one of 750 KB takes 1.5 s of CPU time instead of 3.8 s.
 - Read a schema file whose name ends in `.json` as introspection JSON, without the `introspection:` prefix.
 - When several files define a fragment of the same name, use the one that the file imports with a `#import "path"` comment.
+- Validate operations faster when some of them are invalid. The 1,127 documents of GitLab's frontend take 5 s of CPU time instead of 8 s.
+- Report operations that the specification forbids but GraphQL-Ruby accepts, such as fields of different types under one name. GraphQL-Ruby printed a warning to standard output, which also broke the JSON format.
 - Render SARIF without a warning about an obsolete URI method on Ruby 3.4 and later.
