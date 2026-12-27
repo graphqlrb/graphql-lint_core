@@ -8,6 +8,7 @@ module GraphQL
       PROBE = 'type Query { "あ" value: Int }'
       BYTE_COLUMNS = GraphQL.parse(PROBE).definitions.first.fields.first.type.col == PROBE.split("Int").first.bytesize + 1
       TOKEN = /"""(?:\\\x22\x22\x22|(?!""").)*"""|"(?:\\.|[^"\\])*"|#[^\r\n]*|[_A-Za-z][_0-9A-Za-z]*|[^\s,]/m
+      CHUNK = /#{TOKEN}|[\s,]+/m
 
       attr_reader :path, :text, :kind, :lines
 
@@ -80,19 +81,21 @@ module GraphQL
 
       def lexical_index
         @lexical_index ||= begin
-          offsets = [0]
-          lines.each { |line| offsets << offsets.last + line.length }
+          line = column = 1
           tokens = []
           remarks = []
-          text.scan(TOKEN) do
-            match = Regexp.last_match
-            line = offsets.bsearch_index { |offset| offset > match.begin(0) } || lines.length
-            column = match.begin(0) - offsets[line - 1] + 1
-            token = match[0]
-            if token.start_with?("#")
-              remarks << Comment.new(line: line, column: column, text: token.delete_prefix("#").strip)
+          # Counts along, because MatchData#begin counts from the start of the text every time.
+          text.scan(CHUNK) do |chunk|
+            if chunk.start_with?("#")
+              remarks << Comment.new(line: line, column: column, text: chunk.delete_prefix("#").strip)
+            elsif !chunk.match?(/\A[\s,]/)
+              tokens << [line, column, chunk]
+            end
+            if (breaks = chunk.count("\n")).zero?
+              column += chunk.length
             else
-              tokens << [line, column, token]
+              line += breaks
+              column = chunk.length - chunk.rindex("\n")
             end
           end
           [tokens.freeze, remarks.freeze]

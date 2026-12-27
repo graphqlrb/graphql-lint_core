@@ -90,6 +90,15 @@ class TestLintCore < Minitest::Test
     assert_equal "2.1.0", JSON.parse(Core::Formatter.render("sarif", result)).fetch("version")
   end
 
+  def test_name_locations_count_characters_across_lines_and_strings
+    text = "# one, two\r\n\"\"\"\nOld type A\n\"\"\" type  Query {\n\t\"é\" a: Int, b: Int # 最後\n}"
+    source = Core::SourceFile.new(path: "schema.graphql", text: text)
+    query = GraphQL.parse(source.parse_text).definitions.first
+    locations = [query, *query.fields].map { |node| source.name_location(node).to_a.first(3) }
+    assert_equal [["schema.graphql", 4, 11], ["schema.graphql", 5, 6], ["schema.graphql", 5, 14]], locations
+    assert_equal [[1, 1, "one, two"], [5, 21, "最後"]], source.comments.map(&:to_a)
+  end
+
   def test_sarif_escapes_paths_without_a_warning
     diagnostic = Core::Diagnostic.new(rule_id: "test-rule", severity: :error, message: "A problem",
       location: Core::Location.new(path: "/app dir/é#1\\a_b-c~.graphql", line: 1, column: 1))
