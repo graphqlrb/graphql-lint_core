@@ -59,6 +59,9 @@ module GraphQL
       end
 
       class DocumentSet
+        IMPORT = /^[ \t]*#[ \t]*import[ \t]+["']([^"'\n]+)["']/
+        private_constant :IMPORT
+
         attr_reader :documents, :operations, :fragments, :diagnostics, :sources, :units, :spreads
 
         def initialize(documents, fragment_resolution: "global")
@@ -77,6 +80,7 @@ module GraphQL
           @targets = {}.compare_by_identity
           @edges = {}
           @unresolved_names = {}
+          @imports = {}
           @issues = []
           @uses = Hash.new { |hash, key| hash[key] = [] }
           collect(documents)
@@ -212,13 +216,14 @@ module GraphQL
                 candidates = candidates_by_name.fetch(node.name, [])
                 local = candidates.select { |candidate| candidate.path == definition.path }
                 candidates = local if !local.empty? || @resolution == "same_file"
+                candidates = imported(definition.source, candidates) if candidates.size > 1
                 if candidates.size == 1
                   @edges[definition] << [node, candidates.first]
                   @targets[node] = candidates.first
                 else
                   @unresolved_names[definition] << node.name
                   @issues << [definition, { rule_id: "spec/known-fragment-names", severity: :error,
-                    message: "Fragment `#{node.name}` could not be resolved.",
+                    message: unresolved_message(node.name, candidates),
                     location: definition.source.location(node.line, node.col),
                     data: { fragment: node.name },
                     related: candidates.map { |candidate| { location: candidate.location, message: "Candidate definition" } } }]
@@ -228,6 +233,28 @@ module GraphQL
               end
             end
           end
+        end
+
+        # Follows the `#import "path"` comments that bundlers read. The first segment of a path may be an alias of a directory.
+        def imported(source, candidates)
+          paths = @imports[source.path] ||= source.parse_text.scan(IMPORT).flatten
+          found = paths.flat_map do |path|
+            if path.start_with?(".")
+              target = File.expand_path(path, File.dirname(source.path))
+              candidates.select { |candidate| File.expand_path(candidate.path) == target }
+            else
+              [path, path.split("/", 2).last].lazy.map do |suffix|
+                candidates.select { |candidate| "/#{candidate.path}".end_with?("/#{suffix}") }
+              end.find(&:any?) || []
+            end
+          end.uniq
+          found.size == 1 ? found : candidates
+        end
+
+        def unresolved_message(name, candidates)
+          return "Fragment `#{name}` could not be resolved." if candidates.empty?
+
+          "Fragment `#{name}` has #{candidates.size} definitions, and no `#import` comment selects one of them."
         end
 
         def find_cycles

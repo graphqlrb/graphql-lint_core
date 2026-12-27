@@ -41,6 +41,21 @@ class LintCoreOperationsTest < Minitest::Test
     assert_empty unknown.related
   end
 
+  def test_import_comments_select_one_of_the_fragments_of_a_name
+    set = document_set(
+      "app/shared/bits.gql" => "fragment Bits on Query { name }",
+      "app/admin/bits.gql" => "fragment Bits on Query { id }",
+      "app/admin/alias.gql" => "#import \"~/shared/bits.gql\"\nquery Alias { ...Bits }",
+      "app/admin/relative.gql" => "# import './bits.gql'\nquery Relative { ...Bits }",
+      "app/admin/both.gql" => "#import \"./bits.gql\"\n#import \"../shared/bits.gql\"\nquery Both { ...Bits }",
+      "app/admin/none.gql" => "query None { ...Bits }"
+    )
+    assert_equal ["Relative"], set.operations_for(set.fragments.find { |fragment| fragment.path == "app/admin/bits.gql" })
+    assert_equal ["Alias"], set.operations_for(set.fragments.find { |fragment| fragment.path == "app/shared/bits.gql" })
+    assert_equal %w[app/admin/both.gql app/admin/none.gql], set.diagnostics.map { |diagnostic| diagnostic.location.path }
+    assert_equal "Fragment `Bits` has 2 definitions, and no `#import` comment selects one of them.", set.diagnostics.first.message
+  end
+
   def test_static_validation_uses_the_same_local_fragment_resolution_as_the_walker
     set = document_set(
       "query.gql" => "query Q { ...A ...B }",
