@@ -16,7 +16,8 @@ class TestTypeSystem < Minitest::Test
     "enum E { A B A } type Query { a: E }" => { "TS-02" => [:duplicate_definition] },
     "type Query { a: U } union U = Query | Query" => { "TS-07" => [:duplicate_definition] },
     "type Query { a: Int } extend interface Query { b: Int }" => { "TS-04" => [:invalid_extension] },
-    "scalar Int type Query { a: Int }" => { "TS-15" => [:builtin_scalar] },
+    "type Int { a: ID } type Query { a: ID }" => { "TS-15" => [:builtin_scalar] },
+    "scalar ID @specifiedBy(url: \"https://a.test\") type Query { a: ID }" => { "TS-15" => [:builtin_scalar] },
 
     "schema { query: Query } schema { query: Query } type Query { a: Int }" =>
       { "TS-08" => %i[duplicate_schema duplicate_root] },

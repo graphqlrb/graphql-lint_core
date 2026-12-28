@@ -190,7 +190,10 @@ module GraphQL
 
       def parse(source)
         GraphQL.parse(source.parse_text, filename: source.path).definitions.reject do |node|
-          node.is_a?(Nodes::DirectiveDefinition) && standard_directive?(node)
+          case node
+          when Nodes::DirectiveDefinition then standard_directive?(node)
+          when Nodes::ScalarTypeDefinition then SchemaIndex::SCALARS.include?(node.name) && node.directives.empty?
+          end
         end.tap do |definitions|
           stack = definitions.dup
           until stack.empty?
@@ -206,7 +209,7 @@ module GraphQL
         []
       end
 
-      # Some tools print the built-in directives. An older printer omits the locations that were added later.
+      # Some tools print the built-in scalars and directives. An older printer omits the locations that were added later.
       def standard_directive?(node)
         standard = SchemaIndex::STANDARD_DIRECTIVES.find { |directive| directive.name == node.name }
         standard && !node.repeatable && node.locations.any? &&

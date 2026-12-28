@@ -245,6 +245,12 @@ class TestCoreIntegration < Minitest::Test
     end
   end
 
+  def test_accepts_built_in_scalars_that_are_printed
+    result = Core::SchemaLoader.load("-", stdin: StringIO.new('"An integer." scalar Int scalar ID type Query { id: ID a: Int }'))
+    assert_empty result.diagnostics
+    assert_equal GraphQL::Types::Int, result.schema.get_type("Int")
+  end
+
   def test_accepts_optional_arguments_added_to_deprecated
     load = lambda do |definition|
       Core::SchemaLoader.load("-", stdin: StringIO.new(<<~GRAPHQL))
