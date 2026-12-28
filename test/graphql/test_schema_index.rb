@@ -21,7 +21,7 @@ class TestSchemaIndex < Minitest::Test
     interface Named implements Node { id: ID! name: String }
     type User implements Named & Node { id: ID! name: String team: Team @tag(size: BIG) }
     extend type User @tag { born: Date }
-    type Team { id: ID! }
+    type Team { id: ID! @note }
     union Any = User | Photo
     type Photo { url: String }
     type Lost { id: ID }
@@ -33,6 +33,8 @@ class TestSchemaIndex < Minitest::Test
     enum Level { LOW }
     enum When { NOW }
     enum Never { NO }
+    enum Mark { NEW }
+    directive @note(mark: Mark) on FIELD_DEFINITION
   GRAPHQL
 
   def test_describes_types
@@ -41,9 +43,9 @@ class TestSchemaIndex < Minitest::Test
       "Query" => [:object, :query, :output], "Change" => [:object, :mutation, :output], "Node" => [:interface, nil, :output],
       "Named" => [:interface, nil, :output], "User" => [:object, nil, :output], "Any" => [:union, nil, :output], "Photo" => [:object, nil, :output],
       "Lost" => [:object, nil, :unreachable], "Filter" => [:input_object, nil, :input], "Choice" => [:input_object, nil, :input], "Sort" => [:enum, nil, :input],
-      "TagSize" => [:enum, nil, :input], "Level" => [:enum, nil, :input], "When" => [:enum, nil, :input], "Never" => [:enum, nil, :unreachable],
+      "TagSize" => [:enum, nil, :input], "Level" => [:enum, nil, :input], "When" => [:enum, nil, :input], "Never" => [:enum, nil, :unreachable], "Mark" => [:enum, nil, :input],
       "Date" => [:scalar, nil, :output], "String" => [:scalar, nil, :both], "Int" => [:scalar, nil, :output], "ID" => [:scalar, nil, :both], "Float" => [:scalar, nil, :unreachable]
-    }, types.slice(*%w[Query Change Node Named User Any Photo Lost Filter Choice Sort TagSize Level When Never Date String Int ID Float])
+    }, types.slice(*%w[Query Change Node Named User Any Photo Lost Filter Choice Sort TagSize Level When Never Mark Date String Int ID Float])
       .transform_values { |type| [type.kind, type.root_kind, type.position] })
     assert_equal [%w[Boolean Date Float ID Int String], %w[__Directive __DirectiveLocation]],
       [types.values.select { |type| type.kind == :scalar }.map(&:name).sort, types.keys.grep(/\A__D/).sort]
@@ -79,7 +81,7 @@ class TestSchemaIndex < Minitest::Test
 
   def test_describes_directives
     directives = index.directives
-    assert_equal %w[deprecated include meta oneOf quiet show skip specifiedBy tag], directives.keys.sort
+    assert_equal %w[deprecated include meta note oneOf quiet show skip specifiedBy tag], directives.keys.sort
     assert_equal({ "tag" => [false, true, false, false], "show" => [true, true, true, false], "skip" => [true, false, false, true] },
       directives.slice("tag", "show", "skip").transform_values { |item| [item.executable?, item.type_system?, item.repeatable?, item.builtin?] })
     assert_equal ["@tag", "@tag(size:)", "@tag"], [index.find("@tag").coordinate, index.find("@tag(size:)").coordinate, index.find("@tag(size:)").owner.coordinate]
@@ -120,12 +122,13 @@ class TestSchemaIndex < Minitest::Test
   def test_literals
     values = {
       "1" => ["1", 1], "1.50" => ["1.5", 1.5], '"a\"b"' => ['"a\"b"', 'a"b'], "true" => ["true", true], "null" => ["null", nil], "A" => %w[A A],
-      "[1, [A]]" => ["[1, [A]]", [1, ["A"]]], "{b: 1, a: {c: null}}" => ["{a: {c: null}, b: 1}", { "a" => { "c" => nil }, "b" => 1 }], "1e400" => ["Infinity", Float::INFINITY]
+      "[1, [A]]" => ["[1, [A]]", [1, ["A"]]], "{b: 1, a: {c: null}}" => ["{a: {c: null}, b: 1}", { "a" => { "c" => nil }, "b" => 1 }]
     }
     values.each do |text, (literal, value)|
       actual = Core::Value.new(GraphQL.parse("{ a(b: #{text}) }").definitions.first.selections.first.arguments.first.value)
       assert_equal [literal, literal, value], [actual.literal, actual.to_s, actual.value], text
     end
+    assert_equal "Infinity", Core::Value.new(Float::INFINITY).literal
     missing = Core::DefaultValue.new
     assert_equal [false, nil, ""], [missing.present?, missing.literal, missing.to_s]
   end

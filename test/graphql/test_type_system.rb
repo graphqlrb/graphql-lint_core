@@ -93,6 +93,17 @@ class TestTypeSystem < Minitest::Test
     end
   end
 
+  def test_a_violation_has_the_place_of_the_member_that_is_wrong
+    {
+      "interface I { a: Int }\ntype Query implements I { b: Int }" => [["Query", 2, 1]],
+      "interface I { a: Int }\ntype Query implements I {\na: ID }" => [["Query", 3, 1]],
+      "type Query implements B & A { a: Int }\ninterface A implements B { a: Int }\ninterface B implements A { a: Int }" => [["A", 2, 1], ["B", 3, 1], ["A", 2, 1]]
+    }.each do |sdl, expected|
+      found = load(sdl).diagnostics.map { |item| [item.coordinate, item.location.line, item.location.column] }
+      assert_equal expected, found, sdl
+    end
+  end
+
   def test_checks_default_values_against_their_types
     types = "enum E { A } input I { a: Int! b: E = A c: [Int] } input One @oneOf { a: Int b: Int } scalar Any"
     {
@@ -130,7 +141,7 @@ class TestTypeSystem < Minitest::Test
         name(short: Boolean, length: Int = 3, prefix: String): String!
         owner: User!
         related: [User!]!
-        grid: [[Int!]]
+        grid: [[Int!]]!
         any: Query
       }
       union Any = User | Query
