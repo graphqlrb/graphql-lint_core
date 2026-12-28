@@ -64,10 +64,20 @@ module GraphQL
 
         data = stringify(data)
         unknown_keys(data, keys, "")
-        rebase(data, File.dirname(File.expand_path(path)))
+        rebase(name_off(data), File.dirname(File.expand_path(path)))
       rescue Psych::Exception, SystemCallError => error
         raise InputError, error.message
       end
+
+      # YAML reads `off` without quotes as false.
+      def name_off(data)
+        rule_settings(data).each { |rule| rule["severity"] = "off" if rule["severity"] == false }
+        suppression = data["suppression"]
+        suppression["report_unused"] = "off" if suppression.is_a?(Hash) && suppression["report_unused"] == false
+        data
+      end
+
+      def rule_settings(data) = data["rules"].is_a?(Hash) ? data["rules"].values.grep(Hash) : []
 
       def apply_extends(config, fallback, presets, keys, stack, file: nil)
         extends = config.fetch("extends", fallback)
@@ -99,11 +109,15 @@ module GraphQL
         %w[schema old new].each do |key|
           data[key] = rebase_schema(data[key], dir) if data.key?(key)
         end
-        if data["documents"].is_a?(Hash)
-          docs = data["documents"]
+        docs = data["documents"]
+        if docs.is_a?(Hash)
           %w[include exclude].each { |key| docs[key] = map_paths(docs[key], dir) if docs.key?(key) }
-        elsif data["documents"].is_a?(Array)
-          data["documents"] = map_paths(data["documents"], dir)
+        elsif docs
+          data["documents"] = map_paths(docs, dir)
+        end
+        data["emit_generated_sdl"] = path_from(data["emit_generated_sdl"], dir) if data["emit_generated_sdl"]
+        rule_settings(data).each do |rule|
+          rule["exclude"] = rule["exclude"].map { |item| excluded_path(item, dir) } if rule["exclude"].is_a?(Array)
         end
         Array(data["ignore"]).each do |entry|
           entry["path"] = path_from(entry["path"], dir) if entry.is_a?(Hash) && entry["path"].is_a?(String)
@@ -126,10 +140,11 @@ module GraphQL
       end
 
       def rebase_schema(value, dir)
-        return value if value.nil?
         if value.is_a?(Hash) && !(value.keys & SCHEMA_KEYS).empty?
-          value["sources"] = Array(value["sources"]).map { |entry| rebase_schema(entry, dir) } if value.key?("sources")
+          sources = value["sources"]
+          value["sources"] = Array(sources.is_a?(Hash) ? [sources] : sources).map { |entry| rebase_schema(entry, dir) } if value.key?("sources")
           value["prelude"] = map_paths(value["prelude"], dir) if value.key?("prelude")
+          value["emit_generated_sdl"] = path_from(value["emit_generated_sdl"], dir) if value["emit_generated_sdl"]
           return value
         end
         if value.is_a?(Hash)
@@ -158,6 +173,11 @@ module GraphQL
         return values.map { |value| path_from(value, dir) } if values.is_a?(Array)
 
         path_from(values, dir)
+      end
+
+      # An exclusion can also be a coordinate, which has no slash.
+      def excluded_path(pattern, dir)
+        pattern.is_a?(String) && pattern.include?("/") ? path_from(pattern, dir) : pattern
       end
 
       def extension_path(name, dir)

@@ -216,7 +216,14 @@ class TestConfig < Minitest::Test
       "documents: [a/*.gql, b.gql]" => [absolute.("a/*.gql"), absolute.("b.gql")],
       "documents: {include: [a.gql], exclude: [b.gql]}" => { "include" => [absolute.("a.gql")], "exclude" => [absolute.("b.gql")] },
       "documents: {include: [a.gql]}" => { "include" => [absolute.("a.gql")] },
+      "documents: a.gql" => absolute.("a.gql"),
       "documents: 1" => 1,
+      "schema: {sources: {sdl: a.graphql}}" => { "sources" => [{ "sdl" => absolute.("a.graphql") }] },
+      "schema: {sources: , emit_generated_sdl: a.graphql}" => { "sources" => [], "emit_generated_sdl" => absolute.("a.graphql") },
+      "emit_generated_sdl: a.graphql" => absolute.("a.graphql"),
+      "emit_generated_sdl: " => nil,
+      "rules: {a: {exclude: [legacy/**, Query.a, 'User.*']}, b: {severity: error}, c: warning}" =>
+        { "a" => { "exclude" => [absolute.("legacy/**"), "Query.a", "User.*"] }, "b" => { "severity" => "error" }, "c" => "warning" },
       "baseline: a.json" => absolute.("a.json"),
       "require: [set, ./b, ../c.rb, d.rb]" => ["set", absolute.("b"), absolute.("../c.rb"), absolute.("d.rb")],
       "format: [json, 'text:a.txt', 'sarif:b:c.sarif']" => ["json", "text:#{absolute.("a.txt")}", "sarif:#{absolute.("b:c.sarif")}"],
@@ -225,16 +232,28 @@ class TestConfig < Minitest::Test
       "git: {}" => {}
     }.each do |text, expected|
       write("app/file.yml", "version: 1\n#{text}\n")
-      actual = load("app/file.yml", defaults: { schema: nil, documents: nil })
-      expected.nil? ? assert_nil(actual["schema"]) : assert_equal(expected, actual[text[/\A\w+/]], text)
+      actual = load("app/file.yml", defaults: { schema: nil, documents: nil, emit_generated_sdl: nil })
+      expected.nil? ? assert_nil(actual[text[/\A\w+/]]) : assert_equal(expected, actual[text[/\A\w+/]], text)
       refute actual.key?("git"), text unless text.start_with?("git")
 
       Dir.chdir("app") do
         unchanged = Psych.safe_load(text).fetch(text[/\A\w+/])
-        actual = load("file.yml", defaults: { schema: nil, documents: nil })[text[/\A\w+/]]
+        actual = load("file.yml", defaults: { schema: nil, documents: nil, emit_generated_sdl: nil })[text[/\A\w+/]]
         unchanged.nil? ? assert_nil(actual) : assert_equal(unchanged, actual, text)
       end
     end
+  end
+
+  def test_off_needs_no_quotes_in_a_file
+    write("file.yml", "version: 1\nrules: {a: off, b: {severity: off}, c: {options: {}}, d: {severity: error}}\nsuppression: {report_unused: off}\n")
+    settings = load("file.yml")
+    assert_equal({ "a" => false, "b" => { "severity" => "off" }, "c" => { "options" => {} }, "d" => { "severity" => "error" } }, settings["rules"])
+    assert_equal({ "require_reason" => false, "report_unused" => "off" }, settings["suppression"])
+
+    write("file.yml", "version: 1\nsuppression: {report_unused: info}\n")
+    assert_equal "info", load("file.yml").dig("suppression", "report_unused")
+    write("file.yml", "version: 1\nsuppression: off\n")
+    assert_equal "file.yml: suppression must be a mapping.", error { load("file.yml") }
   end
 
   def test_ignored_paths_are_relative_to_the_file
@@ -253,6 +272,9 @@ class TestConfig < Minitest::Test
     {
       "ignore: [a]" => "ignore.0 must be a mapping.",
       "ignore: [{rule: a, reason: b, path: 1}]" => "ignore.0.path must be a non-empty string.",
+      "rules: [a]" => "rules must be a mapping.",
+      "rules: {a: {exclude: b/c}}" => "rules.a.exclude must be a list of strings.",
+      "rules: {a: {exclude: [1]}}" => "rules.a.exclude must be a list of strings.",
       "require: a.rb" => "require must be a list of strings.",
       "require: [1]" => "require must be a list of strings.",
       "baseline: [a]" => "baseline must be a string.",

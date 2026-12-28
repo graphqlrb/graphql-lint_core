@@ -122,8 +122,6 @@ module GraphQL
         end
 
         def walk_directives(node, frame)
-          return unless node.respond_to?(:directives)
-
           node.directives.each do |directive|
             definition = @index&.directives&.[](directive.name)
             current = frame.with(path: frame.path + ["@#{directive.name}"])

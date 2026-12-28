@@ -14,3 +14,10 @@
 - Render SARIF without a warning about an obsolete URI method on Ruby 3.4 and later.
 - Search for a "Did you mean" suggestion once per name instead of once per operation. Checking 3,000 operations against the removal of a field that most of them select takes 9 s of CPU time instead of 17 s.
 - Accept a schema that adds optional arguments to `@deprecated`, such as `deletionDate: String`.
+- Accept `severity: off` and `report_unused: off` without quotes. YAML reads `off` as false, and the message asked for `off`.
+- Resolve `documents: path`, `emit_generated_sdl`, and `exclude` paths of rules against the directory of the configuration file. They did not match from another directory.
+- Keep the other rules disabled on the line of a comment that enables one rule.
+- Build a schema with GraphQL-Ruby 2.5 when only an extension uses a built-in type such as `Int`.
+- Match absolute `ignore` paths on Windows.
+- List presets in `rules` without those that turn the rule off with `severity: off`.
+- Use the `fingerprint_keys` of the parent in a derived rule.

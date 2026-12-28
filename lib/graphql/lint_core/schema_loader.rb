@@ -17,6 +17,10 @@ module GraphQL
     class SchemaLoader
       Nodes = GraphQL::Language::Nodes
       SOURCE_KINDS = %w[sdl git ruby introspection stdin].freeze
+      EXTENSIONS = [
+        Nodes::SchemaExtension, Nodes::ScalarTypeExtension, Nodes::ObjectTypeExtension, Nodes::InterfaceTypeExtension,
+        Nodes::UnionTypeExtension, Nodes::EnumTypeExtension, Nodes::InputObjectTypeExtension
+      ].freeze
       # Unless they are off, graphql-ruby prints a warning to standard output for these errors and accepts the operation.
       LEGACY_RULES = %i[
         allow_legacy_invalid_empty_selections_on_union allow_legacy_invalid_field_conflicts
@@ -191,7 +195,7 @@ module GraphQL
           stack = definitions.dup
           until stack.empty?
             node = stack.pop
-            if (node.is_a?(Nodes::FieldDefinition) || node.is_a?(Nodes::InputValueDefinition)) && missing_type?(node.type)
+            if (node.is_a?(Nodes::FieldDefinition) || node.is_a?(Nodes::InputValueDefinition)) && node.type.nil?
               diagnostic("syntax-error", "Definition `#{node.name}` requires a type.", location: source.location(node))
             end
             stack.concat(node.children)
@@ -199,9 +203,6 @@ module GraphQL
         end
       rescue GraphQL::ParseError => error
         diagnostic("syntax-error", error.message, location: source.location(error.line, error.col))
-        []
-      rescue SystemStackError
-        diagnostic("syntax-error", "Schema nesting is too deep.", location: Location.new(path: source.path, line: 1, column: 1))
         []
       end
 
@@ -215,11 +216,6 @@ module GraphQL
 
       def argument_types(directive)
         directive.arguments.to_h { |argument| [argument.name, argument.type&.to_query_string&.delete_suffix("!")] }
-      end
-
-      def missing_type?(type)
-        type = type.of_type while type.respond_to?(:of_type)
-        type.nil?
       end
 
       def build(document)
@@ -246,15 +242,27 @@ module GraphQL
         Module.new.tap { |namespace| namespace.const_set(:SpellChecker, checker) }
       end
 
+      # graphql-ruby 2.5 ignores schema extensions, and does not find a built-in type that only an extension uses.
       def builder_document(document, index)
-        return document unless document.definitions.grep(Nodes::SchemaExtension).any?
-
         definitions = document.definitions
-        root_nodes = definitions.grep(Nodes::SchemaDefinition)
+        extensions, definitions = definitions.partition { |node| EXTENSIONS.any? { |type| node.is_a?(type) } }
+        return document if extensions.empty?
+
+        schema_extensions, type_extensions = extensions.partition { |node| node.is_a?(Nodes::SchemaExtension) }
+        added = type_extensions.group_by(&:name)
+        roots, definitions = definitions.partition { |node| node.is_a?(Nodes::SchemaDefinition) }
         schema_definition = Nodes::SchemaDefinition.new(
-          **index.roots.transform_keys(&:to_sym), directives: root_nodes.first&.directives || []
+          **index.roots.transform_keys(&:to_sym), directives: (roots + schema_extensions).flat_map(&:directives)
         )
-        Nodes::Document.new(definitions: [schema_definition, *definitions.reject { |node| node.is_a?(Nodes::SchemaDefinition) }])
+        definitions = definitions.map do |node|
+          node.is_a?(Nodes::DirectiveDefinition) ? node : added.fetch(node.name, []).reduce(node) { |base, extension| extend_node(base, extension) }
+        end
+        Nodes::Document.new(definitions: [schema_definition, *definitions])
+      end
+
+      def extend_node(node, extension)
+        members = %i[directives interfaces fields values types].select { |member| node.respond_to?(member) }
+        node.merge(members.to_h { |member| [member, node.public_send(member) + extension.public_send(member)] })
       end
 
       def diagnostic(key, message, severity: :error, location: nil, fatal: true)

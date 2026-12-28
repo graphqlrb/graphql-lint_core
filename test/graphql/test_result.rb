@@ -83,8 +83,6 @@ class TestResult < Minitest::Test
       records = lines.flat_map { |line| %w[a b].map { |rule| diagnostic(rule_id: rule, line: line) } }
       reported = result(records, sources: [source(text)]).reportable.group_by(&:rule_id).transform_values { |items| items.map { |item| item.location.line } }
       actual = { "a" => [], "b" => [] }.merge(reported)
-      # Leaves open what a comment that enables one rule does to the other rules on its own line.
-      expected, actual = [expected, actual].map { |map| map.to_h { |rule, values| [rule, values - lines_that_enable_another(rule, text)] } }
       assert_equal expected, actual, text
     end
   end
@@ -165,8 +163,6 @@ class TestResult < Minitest::Test
   end
 
   def test_an_absolute_ignore_path_matches_a_relative_location
-    skip "Result only knows absolute patterns that start with a slash." if Gem.win_platform?
-
     record = diagnostic(path: "app/a.graphql", line: 1)
     entry = ->(path) { { "ignore" => [{ "rule" => "a", "path" => path }] } }
     assert_empty result([record], config: entry.call(File.expand_path("app/*.graphql"))).reportable
@@ -284,10 +280,6 @@ class TestResult < Minitest::Test
   def diagnostic(rule_id: "a", severity: :error, message: "A problem.", path: "a.graphql", line: nil, column: nil, **options)
     location = Core::Location.new(path: path, line: line, column: column) if path
     Core::Diagnostic.new(rule_id: rule_id, severity: severity, message: message, location: location, **options)
-  end
-
-  def lines_that_enable_another(rule, text)
-    text.lines.each_with_index.filter_map { |line, index| index + 1 if line.match?(/graphql-lint-enable (?!.*\b#{rule}\b)/) }
   end
 
   def in_directory(&block)

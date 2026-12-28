@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "optparse"
+require "psych"
 
 module GraphQL
   module LintCore
@@ -127,6 +128,7 @@ module GraphQL
           rules.sort.each do |id, rule|
             presets = preset_settings.keys.select do |name|
               value = preset_settings.fetch(name)[id]
+              value = value["severity"] if value.is_a?(Hash) && value.key?("severity")
               value && value != "off"
             end
             @stdout.puts([id, rule.category, rule.default_severity, presets.join(", ")].compact.join("\t").rstrip)

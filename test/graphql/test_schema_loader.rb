@@ -136,6 +136,35 @@ class TestSchemaLoader < Minitest::Test
     end
   end
 
+  def test_builds_types_from_their_definitions_and_extensions
+    sdl = <<~GRAPHQL
+      directive @a on SCALAR | OBJECT
+      scalar S
+      extend scalar S @a
+      interface I { a: ID }
+      interface J { b: Int }
+      extend interface I { c(d: Float): S }
+      type Query implements I { a: ID u: U e(i: N): E }
+      extend type Query implements J @a { b: Int }
+      extend type Query { c(d: Float): S }
+      type T { a: ID }
+      union U = T
+      extend union U = Query
+      enum E { A }
+      extend enum E { B }
+      input N { a: ID }
+      extend input N { b: Boolean }
+    GRAPHQL
+    loaded = load("-", stdin: StringIO.new(sdl))
+    assert_empty loaded.diagnostics
+    types = loaded.schema.types
+    assert_equal [%w[a], %w[a]], %w[S Query].map { |name| types[name].directives.map(&:graphql_name) }
+    assert_equal [%w[a c], %w[a b c e u]], %w[I Query].map { |name| types[name].fields.keys.sort }
+    assert_equal %w[I J], types["Query"].interfaces.map(&:graphql_name).sort
+    assert_equal %w[Query T], types["U"].possible_types.map(&:graphql_name).sort
+    assert_equal [%w[A B], %w[a b]], [types["E"].values.keys, types["N"].arguments.keys]
+  end
+
   def test_makes_no_suggestions_when_they_are_off
     message = -> do
       loaded = load("-")

@@ -39,6 +39,7 @@ class TestRule < Minitest::Test
     option :count, type: :integer
     option :flag, type: :boolean
     option :choice, type: :enum, values: %i[one two]
+    option :overdue, type: :enum, values: %w[error off]
     option :words, type: :string_list
     option :globs, type: :glob_list
     option :coordinates, type: :coordinate_patterns
@@ -55,6 +56,7 @@ class TestRule < Minitest::Test
     assert_equal [nil, nil, nil, nil, nil, false, []], attributes.call(Plain)
     late = Class.new(Parent) { id "late" }
     assert_equal ["late", "style", :error, "A parent.", "https://example.com/parent", true, []], attributes.call(late)
+    assert_equal %i[count total], Class.new(Child).fingerprint_keys
 
     max = { type: :integer, default: 3, values: nil, description: "A limit.", since: "1.0" }
     names = { type: :string_list, default: nil, values: nil, description: nil }
@@ -69,10 +71,10 @@ class TestRule < Minitest::Test
 
   def test_options_without_a_value_keep_their_defaults
     expected = {
-      anything: nil, text: "a", pattern: nil, count: nil, flag: nil, choice: nil, words: nil, globs: nil, coordinates: nil, list: nil,
+      anything: nil, text: "a", pattern: nil, count: nil, flag: nil, choice: nil, overdue: nil, words: nil, globs: nil, coordinates: nil, list: nil,
       table: {}, optional: "b"
     }
-    assert_equal expected, Typed.resolve_options({}).except(:limits)
+    assert_equal expected.merge(limits: { "query" => 1, "nested" => { "a" => 1, "b" => 2 } }), Typed.resolve_options({})
     assert_equal({ max: 3, names: nil }, Parent.resolve_options({}))
   end
 
@@ -86,6 +88,7 @@ class TestRule < Minitest::Test
     assert_equal({ "query" => 5, "nested" => { "a" => 1, "b" => 3 }, "mutation" => 1 },
       Typed.resolve_options(limits: { query: 5, nested: { b: 3 }, mutation: 1 }).fetch(:limits))
 
+    assert_equal "off", Typed.resolve_options(overdue: false).fetch(:overdue)
     pattern = Typed.resolve_options("pattern" => "a+b").fetch(:pattern)
     assert_equal [/a+b/, 1.0], [pattern, pattern.timeout]
     coordinates = Typed.resolve_options("coordinates" => ["Query.*", "User"]).fetch(:coordinates)
@@ -101,6 +104,8 @@ class TestRule < Minitest::Test
       { count: 1.5 } => "count must be integer.",
       { flag: "true" } => "flag must be boolean.",
       { choice: "three" } => "choice must be enum.",
+      { choice: false } => "choice must be enum.",
+      { overdue: true } => "overdue must be enum.",
       { words: "a" } => "words must be string_list.",
       { words: ["a", 1] } => "words must be string_list.",
       { globs: [1] } => "globs must be glob_list.",

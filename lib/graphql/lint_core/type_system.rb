@@ -19,7 +19,6 @@ module GraphQL
         shared_root_type: "Root types must be distinct.",
         invalid_root_type: "The %{operation} root `%{name}` must be an object type.",
         invalid_one_of_field: "OneOf field `%{coordinate}` must be nullable and have no default.",
-        reserved_enum_value: "Enum value `%{name}` is reserved.",
         empty_union: "Union `%{name}` must have members.",
         unknown_type: "Unknown type `%{name}`.",
         invalid_union_member: "Union member `%{name}` must be an object type.",
@@ -163,9 +162,6 @@ module GraphQL
           nonempty(type, type.values)
           type.values.each_value do |member|
             validate_name(member)
-            if %w[true false null].include?(member.name)
-              report("TS-11", :reserved_enum_value, member.node, name: member.name)
-            end
             applications(member.directives, "ENUM_VALUE")
           end
         when :union

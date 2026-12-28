@@ -292,6 +292,23 @@ class TestCLI < Minitest::Test
     assert_equal({ "version" => 1 }, Psych.safe_load_file(".graphql-demo-lint.yml"))
   end
 
+  def test_init_needs_nothing_else_to_be_loaded
+    script = <<~RUBY
+      require "graphql/lint_core"
+      product = Struct.new(:rules).new({})
+      exit GraphQL::LintCore::CLI.run(product, ["init"], name: "graphql-demo-lint", defaults: {}, presets: {}, options: ->(*) {})
+    RUBY
+    lib = File.expand_path("../../lib", __dir__)
+    output, status = Open3.capture2e(RbConfig.ruby, "-I", lib, "-e", script)
+    assert_equal ["Created .graphql-demo-lint.yml.\n", true], [output, status.success?]
+  end
+
+  def test_rules_leaves_out_presets_that_turn_a_rule_off
+    presets = { "off" => { "severity" => "off" }, "options" => { "options" => {} }, "error" => { "severity" => "error" }, "name" => "off", "false" => false }
+      .transform_values { |value| { "rules" => { "no-ints" => value } } }
+    assert_equal "no-ints\terror\toptions, error\n", cli("rules", presets: presets)[1].lines.first
+  end
+
   def test_rules_lists_each_rule_with_its_presets
     assert_equal [0, "no-ints\terror\tstrict, ints\nno-long-names\tstyle\twarning\trecommended, strict\n", ""], cli("rules")
     assert_equal "no-ints\terror\nno-long-names\tstyle\twarning\n", cli("rules", presets: {})[1]

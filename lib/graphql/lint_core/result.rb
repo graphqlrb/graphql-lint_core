@@ -85,7 +85,7 @@ module GraphQL
 
       def match_path?(pattern, path)
         return false unless path
-        path = File.expand_path(path) if pattern.start_with?("/")
+        path = File.expand_path(path) if File.absolute_path?(pattern)
 
         File.fnmatch?(pattern, path, File::FNM_PATHNAME | File::FNM_EXTGLOB)
       end
@@ -154,7 +154,7 @@ module GraphQL
         entries = commands(notices)
         diagnostics.each do |record|
           location = record.location
-          next if !location || location.path != @source.path || !location.line || record.fatal?
+          next if location&.path != @source.path || !location.line || record.fatal?
 
           entries.each do |entry|
             next unless entry.covers?(record, location.line)
@@ -214,7 +214,7 @@ module GraphQL
             if entry.rules.empty? || remaining.any?
               excluded = entry.rules.empty? ? entry.except | names : []
               new_entries << Entry.new(comment: entry.comment, rules: remaining, except: excluded,
-                first: line + 1, last: Float::INFINITY, used: false)
+                first: line, last: Float::INFINITY, used: false)
             end
           end
           entry.last = line - 1

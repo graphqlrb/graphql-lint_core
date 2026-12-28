@@ -33,7 +33,9 @@ module GraphQL
         end
 
         def fingerprint_keys(*keys)
-          return @fingerprint_keys || [] if keys.empty?
+          if keys.empty?
+            return @fingerprint_keys || (superclass.respond_to?(:fingerprint_keys) ? superclass.fingerprint_keys : [])
+          end
 
           @fingerprint_keys = keys.flatten
         end
@@ -71,10 +73,10 @@ module GraphQL
           values = Config.stringify(input)
           Config.unknown_keys(values, declared.keys.map(&:to_s), path)
           declared.to_h do |name, metadata|
-            value = values.fetch(name.to_s) { metadata[:default] }
-            if value.is_a?(Hash) && metadata[:default].is_a?(Hash)
-              value = Config.merge(Config.stringify(metadata[:default]), value)
-            end
+            default = metadata[:default]
+            default = Config.stringify(default) if default.is_a?(Hash)
+            value = values.fetch(name.to_s, default)
+            value = Config.merge(default, value) if value.is_a?(Hash) && default.is_a?(Hash)
             resolved = resolve(value, metadata, "#{path}.#{name}") unless value.nil? && !values.key?(name.to_s)
             [name, resolved]
           end
@@ -86,6 +88,7 @@ module GraphQL
           return nil if value.nil? && definition[:nullable]
 
           type = definition.fetch(:type)
+          value = "off" if value == false && type == :enum && Array(definition[:values]).include?("off") # YAML reads `off` as false.
           valid = case type
           when :any then true
           when :string, :regexp then value.is_a?(String)
