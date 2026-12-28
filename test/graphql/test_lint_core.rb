@@ -222,6 +222,27 @@ class TestCoreIntegration < Minitest::Test
     end
   end
 
+  def test_accepts_optional_arguments_added_to_deprecated
+    load = lambda do |definition|
+      Core::SchemaLoader.load("-", stdin: StringIO.new(<<~GRAPHQL))
+        directive @deprecated#{definition}
+        type Query { value: Int, old: Int @deprecated(reason: "Use value.") }
+      GRAPHQL
+    end
+    result = load.('(reason: String! = "No longer supported", deletionDate: String) on FIELD_DEFINITION')
+    assert_empty result.diagnostics.map(&:message)
+    assert_equal "Use value.", result.index.find("Query.old").deprecation.reason
+    assert_equal %w[deletionDate reason], result.index.find("@deprecated").arguments.keys.sort
+    assert_equal "Use value.", result.schema.get_field("Query", "old").deprecation_reason
+
+    ["(deletionDate: String) on FIELD_DEFINITION", "(reason: Int, deletionDate: String) on FIELD_DEFINITION",
+      "(reason: String!, deletionDate: String) on FIELD_DEFINITION", "(reason: String, deletionDate: String) repeatable on FIELD_DEFINITION",
+      "(reason: String, deletionDate: String) on FIELD_DEFINITION | OBJECT"].each do |definition|
+      assert_includes load.(definition).diagnostics.map { |diagnostic| diagnostic.data[:check] }, "TS-15", definition
+    end
+    refute_empty load.("(reason: String, deletionDate: String!) on FIELD_DEFINITION").fatal_diagnostics
+  end
+
   def test_executable_directive_argument_types_are_reachable
     sdl = "directive @toggle(choice: Choice) on FIELD enum Choice { ON OFF } type Query { ok: Boolean }"
     result = Core::SchemaLoader.load("-", stdin: StringIO.new(sdl))

@@ -93,7 +93,8 @@ module GraphQL
         duplicates(directives)
         directives.each do |node|
           duplicates(node.arguments)
-          if SchemaIndex::STANDARD_DIRECTIVES.any? { |directive| directive.name == node.name }
+          standard = SchemaIndex::STANDARD_DIRECTIVES.find { |directive| directive.name == node.name }
+          if standard && !extended_deprecation?(standard)
             report("TS-15", :builtin_directive, node, name: node.name)
           end
         end
@@ -110,6 +111,15 @@ module GraphQL
             items.each { |item| duplicates(item.arguments) if item.respond_to?(:arguments) }
           end
         end
+      end
+
+      # Projects add arguments such as a removal date to `@deprecated`.
+      def extended_deprecation?(standard)
+        directive = @index.directives.fetch(standard.name)
+        reason, *added = directive.arguments.values_at("reason", *(directive.arguments.keys - ["reason"]))
+        standard.name == "deprecated" && !directive.repeatable? && added.none?(&:required?) &&
+          reason&.type&.to_s&.delete_suffix("!") == "String" && !reason.required? &&
+          (directive.locations - standard.locations.map(&:name)).empty?
       end
 
       def roots
