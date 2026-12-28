@@ -19,6 +19,7 @@ module GraphQL
     autoload :CLI, "graphql/lint_core/cli"
     autoload :Documents, "graphql/lint_core/documents"
     autoload :DocumentSet, "graphql/lint_core/documents"
+    autoload :TemplateLiterals, "graphql/lint_core/template_literals"
     autoload :OperationValidator, "graphql/lint_core/operation_validator"
     autoload :TypedWalker, "graphql/lint_core/typed_walker"
     autoload :UsageIndex, "graphql/lint_core/usage_index"

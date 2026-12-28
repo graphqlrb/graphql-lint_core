@@ -11,7 +11,7 @@ module GraphQL
 
       class FileSource < DocumentSource
         FLAGS = File::FNM_PATHNAME | File::FNM_EXTGLOB
-        EXTENSIONS = %w[.graphql .gql].freeze
+        EXTENSIONS = [".graphql", ".gql", *TemplateLiterals::EXTENSIONS].freeze
 
         def initialize(include:, exclude: [])
           @included = Array(include)
@@ -81,6 +81,7 @@ module GraphQL
           @edges = {}
           @unresolved_names = {}
           @imports = {}
+          @ordinals = Hash.new(0)
           @issues = []
           @uses = Hash.new { |hash, key| hash[key] = [] }
           collect(documents)
@@ -133,25 +134,35 @@ module GraphQL
 
         def parse(path, text)
           source = SourceFile.new(path: path, text: text)
+          parts = [source.parse_text]
+          if TemplateLiterals::EXTENSIONS.include?(File.extname(path))
+            text, parts = TemplateLiterals.extract(source.text)
+            return if parts.empty?
+
+            source = SourceFile.new(path: path, text: text)
+          end
           @sources << source
-          nodes = GraphQL.parse(source.parse_text, filename: path).definitions
-          definitions = executable_definitions(nodes, source)
-          @documents << Document.new(source: source, definitions: definitions)
-        rescue GraphQL::ParseError => error
-          location = source.location(error.line || 1, error.col || 1)
-          @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
-            message: error.message, location: location)
+          definitions = parts.filter_map { |part| parse_part(part, source) }
+          @documents << Document.new(source: source, definitions: definitions.flatten) if definitions.any?
         rescue InputError => error
           @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
             message: error.message, location: Location.new(path: path, line: 1, column: 1))
         end
 
+        def parse_part(text, source)
+          executable_definitions(GraphQL.parse(text, filename: source.path).definitions, source)
+        rescue GraphQL::ParseError => error
+          location = source.location(error.line || 1, error.col || 1)
+          @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
+            message: error.message, location: location)
+          nil
+        end
+
         def executable_definitions(nodes, source)
-          operation_number = 0
           definitions = nodes.filter_map do |node|
             case node
             when GraphQL::Language::Nodes::OperationDefinition
-              definition = Definition.new(node, source, operation_number += 1)
+              definition = Definition.new(node, source, @ordinals[source.path] += 1)
               @operations << definition
             when GraphQL::Language::Nodes::FragmentDefinition
               unless node.name
@@ -169,7 +180,7 @@ module GraphQL
             @owners[node] = definition
             definition
           end
-          if operation_number > 1
+          if definitions.count(&:operation?) > 1
             definitions.select { |definition| definition.operation? && !definition.name }.each do |definition|
               @issues << [definition, { rule_id: "spec/lone-anonymous-operation", severity: :error,
                 message: "An anonymous operation must be the only operation in its file.",
