@@ -225,10 +225,25 @@ module GraphQL
       def build(document)
         schema = GraphQL::Schema::BuildFromDefinition.from_document(GraphQL::Schema, document, default_resolve: NULL_RESOLVER)
         LEGACY_RULES.each { |rule| schema.public_send(rule, false) if schema.respond_to?(rule) }
+        schema.did_you_mean(remembered_suggestions) if schema.did_you_mean
         schema
       rescue StandardError, SystemStackError => error
         diagnostic("schema-build-error", "Cannot build schema: #{error.message}")
         nil
+      end
+
+      # One removed field makes the same suggestion in every operation that selects it, and each search is slow.
+      def remembered_suggestions
+        found = {}
+        checker = Class.new(DidYouMean::SpellChecker) do
+          define_method(:initialize) do |dictionary:|
+            super(dictionary: dictionary)
+            @names = dictionary
+          end
+          # graphql-ruby changes the array that it gets.
+          define_method(:correct) { |name| (found[[name, @names]] ||= super(name)).dup }
+        end
+        Module.new.tap { |namespace| namespace.const_set(:SpellChecker, checker) }
       end
 
       def builder_document(document, index)

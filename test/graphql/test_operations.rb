@@ -92,6 +92,19 @@ class LintCoreOperationsTest < Minitest::Test
       diagnostics.map { |diagnostic| [diagnostic.rule_id, diagnostic.location.path] }
   end
 
+  def test_every_operation_gets_the_same_suggestion
+    loaded = Core::SchemaLoader.load(Class.new(GraphQL::Schema).from_definition(
+      "type Query { user: User post: Post } type User { name1: Int name2: Int } type Post { names: Int }"
+    ))
+    set = document_set(
+      "a.graphql" => "query A { user { name } }", "b.graphql" => "query B { user { name } }",
+      "c.graphql" => "query C { post { name } }"
+    )
+    messages = Core::OperationValidator.new(loaded).validate(set).map(&:message)
+    user = "Field 'name' doesn't exist on type 'User' (Did you mean `name2` or `name1`?)"
+    assert_equal [user, user, "Field 'name' doesn't exist on type 'Post' (Did you mean `names`?)"], messages
+  end
+
   def test_unreferenced_fragments_are_validated
     set = document_set("unused.graphql" => "fragment Unused on Query { missing }")
     diagnostics = Core::OperationValidator.new(schema).validate(set)

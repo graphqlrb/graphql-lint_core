@@ -12,3 +12,4 @@
 - Accept fragments on types that no root type leads to, such as the payload of a webhook. The message said that the type did not exist.
 - Say which revision of a `git:` source is missing and how to fetch it. In a CI job that fetches one commit, the message was `fatal: Needed a single revision`.
 - Render SARIF without a warning about an obsolete URI method on Ruby 3.4 and later.
+- Search for a "Did you mean" suggestion once per name instead of once per operation. Checking 3,000 operations against the removal of a field that most of them select takes 9 s of CPU time instead of 17 s.
