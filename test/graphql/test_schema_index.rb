@@ -60,6 +60,12 @@ class TestSchemaIndex < Minitest::Test
     assert_predicate index.directives, :frozen?
   end
 
+  def test_inspects_as_a_name_instead_of_the_whole_schema
+    core = "GraphQL::LintCore"
+    assert_equal ["#<#{core}::SchemaIndex>", "#<#{core}::TypeInfo User>", "#<#{core}::FieldInfo User.born>", "#<#{core}::DirectiveInfo @skip>"],
+      [index, *%w[User User.born @skip].map { |name| index.find(name) }].map(&:inspect)
+  end
+
   def test_describes_members
     assert_equal ["https://example.com/date", nil, "A date.", :inline], [*%w[Date Int].map { |name| index.types[name].specified_by_url }, index.find("Date").description, index.find("Date").description_style]
     assert_equal [true, false], [index.find("Input").one_of?, index.find("Filter").one_of?]

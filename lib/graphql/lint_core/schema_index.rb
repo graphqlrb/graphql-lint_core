@@ -26,6 +26,7 @@ module GraphQL
       def builtin? = @builtin || owner&.builtin? || false
       def prelude? = @index.source(node)&.prelude? || owner&.prelude? || false
       def graphql_member = @index.schema&.find(coordinate)
+      def inspect = "#<#{self.class} #{coordinate || name}>" # everything else leads to the whole schema
 
       def deprecation
         directive = directives.find { |item| item.name == "deprecated" }
@@ -189,6 +190,7 @@ module GraphQL
       end
 
       def source(node) = @sources[node&.filename]
+      def inspect = "#<#{self.class}>"
 
       def find(coordinate)
         @coordinates[coordinate]
