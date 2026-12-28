@@ -3,6 +3,7 @@
 require_relative "../test_helper"
 require_relative "../demo_lint"
 require "open3"
+require "psych"
 require "stringio"
 require "tmpdir"
 

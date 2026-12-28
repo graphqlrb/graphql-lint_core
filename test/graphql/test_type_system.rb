@@ -163,6 +163,13 @@ class TestTypeSystem < Minitest::Test
     assert_includes load(sdl, skip_checks: ["TS-99"]).fatal_diagnostics.map(&:message), "Unknown schema checks: TS-99."
   end
 
+  def test_the_checks_go_from_1_to_16
+    checks = (1..16).map { |number| format("TS-%02d", number) }
+    refute load("type Query { a: Int }", skip_checks: checks).fatal?
+    assert_equal ["Unknown schema checks: TS-00, TS-17."],
+      load("type Query { a: Int }", skip_checks: ["TS-00", *checks, "TS-17"]).fatal_diagnostics.map(&:message)
+  end
+
   private
 
   def load(sdl, **options) = Core::SchemaLoader.load("-", stdin: StringIO.new(sdl), **options)

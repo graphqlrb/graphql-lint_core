@@ -160,6 +160,15 @@ class TestDocuments < Minitest::Test
     assert_equal [text.index("a:") + 1, text.index("b:") + 1], errors({ "q.gql" => text }).map { |item| item.location.column }
   end
 
+  def test_lists_the_rules_of_its_errors
+    ids = Core::OperationValidator::RULE_IDS
+    assert_equal ids.uniq, ids
+    found = errors({ "q.gql" => "query Q($a: Int, $a: Int) { b user user { ...F @c id(d: 1) } } fragment F on User { user { ...F } }" }).map(&:rule_id)
+    assert_operator found.uniq.size, :>, 4
+    assert_empty found - ids
+    assert_includes ids, "spec/other"
+  end
+
   def test_limits_the_number_of_errors
     documents = { "q.gql" => "query Q { a b c d }" }
     assert_equal 4, errors(documents).size
