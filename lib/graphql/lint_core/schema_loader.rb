@@ -63,7 +63,7 @@ module GraphQL
         @diagnostics.concat(TypeSystem.new(document, index, skip: @skip_checks).validate)
         return loaded if loaded.fatal?
 
-        loaded.schema = index.schema = build(builder_document(document, index))
+        loaded.schema = index.schema = build(without_deprecated_inputs(builder_document(document, index)))
         loaded
       rescue InputError, SystemCallError, IOError => error
         diagnostic("input-error", error.message)
@@ -107,7 +107,7 @@ module GraphQL
           if data.is_a?(Hash) && data.key?("__schema")
             data = { "data" => data }
           end
-          schema = GraphQL::Schema.from_introspection(data)
+          schema = GraphQL::Schema.from_introspection(without_deprecated_input_values(data))
           diagnostic("limited-input", "Introspection omits most applied directives.", severity: :info, fatal: false)
           [generated_source(schema.to_definition, :introspection, value)]
         end
@@ -258,6 +258,28 @@ module GraphQL
           node.is_a?(Nodes::DirectiveDefinition) ? node : added.fetch(node.name, []).reduce(node) { |base, extension| extend_node(base, extension) }
         end
         Nodes::Document.new(definitions: [schema_definition, *definitions])
+      end
+
+      # graphql-ruby refuses `@deprecated` on every non-null input, also with a default value, which makes it optional.
+      def without_deprecated_inputs(node)
+        if node.is_a?(Nodes::InputValueDefinition)
+          return node unless node.type.is_a?(Nodes::NonNullType)
+
+          return node.merge(directives: node.directives.reject { |directive| directive.name == "deprecated" })
+        end
+
+        members = %i[definitions fields arguments].select { |member| node.respond_to?(member) }
+        node.merge(members.to_h { |member| [member, node.public_send(member).map { |child| without_deprecated_inputs(child) }] })
+      end
+
+      def without_deprecated_input_values(data)
+        case data
+        when Array then data.map { |item| without_deprecated_input_values(item) }
+        when Hash
+          data = data.except("deprecationReason") if data.key?("defaultValue") && data.dig("type", "kind") == "NON_NULL"
+          data.transform_values { |value| without_deprecated_input_values(value) }
+        else data
+        end
       end
 
       def extend_node(node, extension)

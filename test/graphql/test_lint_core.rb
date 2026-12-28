@@ -222,6 +222,29 @@ class TestCoreIntegration < Minitest::Test
     end
   end
 
+  def test_accepts_deprecated_inputs_that_are_optional_because_of_their_default
+    Dir.mktmpdir do |directory|
+      path = File.join(directory, "schema.graphql")
+      File.write(path, <<~GRAPHQL)
+        directive @tag(a: Int! = 1 @deprecated) on FIELD
+        input I { b: Boolean! = false @deprecated(reason: "Slow.") c: Int @deprecated }
+        type Query { a(i: I, d: Int! = 1 @deprecated, e: Int @deprecated): Int }
+      GRAPHQL
+      result = Core::SchemaLoader.load(path)
+      assert_empty result.diagnostics
+      assert_equal "Slow.", result.index.find("I.b").deprecation.reason
+      assert_equal %w[I.c Query.a.e], result.schema.get_type("I").arguments.values.concat(result.schema.query.fields["a"].arguments.values)
+        .select(&:deprecation_reason).map(&:path)
+
+      data = result.schema.as_json(include_deprecated_args: true)
+      argument = data.dig("data", "__schema", "types").find { |type| type["name"] == "Query" }.dig("fields", 0, "args").find { |item| item["name"] == "d" }
+      File.write(path = "#{path}.json", JSON.dump(data).sub(JSON.dump(argument), JSON.dump(argument.merge("isDeprecated" => true, "deprecationReason" => "Old."))))
+      result = Core::SchemaLoader.load(path)
+      assert_equal %w[core/limited-input], result.diagnostics.map(&:rule_id)
+      assert_equal [nil, "No longer supported"], %w[d e].map { |name| result.index.find("Query.a(#{name}:)").deprecation&.reason }
+    end
+  end
+
   def test_accepts_optional_arguments_added_to_deprecated
     load = lambda do |definition|
       Core::SchemaLoader.load("-", stdin: StringIO.new(<<~GRAPHQL))

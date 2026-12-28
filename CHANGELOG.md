@@ -22,3 +22,4 @@
 - List presets in `rules` without those that turn the rule off with `severity: off`.
 - Use the `fingerprint_keys` of the parent in a derived rule.
 - Print a type, field, or schema index of a rule by its name in `p` and in the message of a failed assertion. It printed the whole schema many times over, 135 MB of text for eight types.
+- Accept `@deprecated` on a non-null argument or input field with a default value, which the specification allows. Open Collective's public schema could not be read.
