@@ -127,6 +127,11 @@ class LintCoreOperationsTest < Minitest::Test
     refute loaded.fatal?, loaded.diagnostics.map(&:message).join(", ")
     diagnostics = Core::OperationValidator.new(loaded).validate(set)
     assert_includes diagnostics.map(&:rule_id), "spec/no-undefined-variables"
+
+    rules = ->(text) { Core::OperationValidator.new(loaded).validate(document_set("query.gql" => text)).map(&:rule_id) }
+    assert_empty rules.("query Q { choose(input: { tag: 1 }) }")
+    assert_empty rules.("query Q($tag: Int!) { choose(input: { tag: $tag }) }")
+    assert_equal ["spec/one-of-input-objects"], rules.("query Q($tag: Int) { choose(input: { tag: $tag }) }")
   end
 
   def test_usage_walker_retains_types_literals_and_fragment_chain
