@@ -87,10 +87,18 @@ module GraphQL
         end
       end
 
+      def equivalent?(name, other)
+        fold_acronyms(name) == fold_acronyms(other)
+      end
+
+      def fold_acronyms(name)
+        name.gsub(/[A-Z]{2,}(?![a-z])/, &:capitalize)
+      end
+
       def split_words(name)
         name.gsub(/([A-Z]+)([A-Z][a-z])/, '\\1_\\2').gsub(/([a-z0-9])([A-Z])/, '\\1_\\2').split(/[_-]+/).reject(&:empty?)
       end
-      private_class_method :split_words
+      private_class_method :fold_acronyms, :split_words
     end
   end
 end

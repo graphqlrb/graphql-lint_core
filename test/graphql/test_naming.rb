@@ -46,6 +46,15 @@ class TestNaming < Minitest::Test
     assert_equal [true, false], %w[aa ab].map { |name| Naming.valid?(name, validated) }
   end
 
+  def test_compares_names_regardless_of_how_acronyms_are_written
+    [%w[GetCRMUser GetCrmUser], %w[UserSSO UserSso], %w[GraphQLInfo GraphQlInfo], %w[HTTP2Info Http2Info], %w[SetAName SetAName]].each do |name, other|
+      assert Naming.equivalent?(name, other), name
+    end
+    [%w[Savepayload SavePayload], %w[savePayload SavePayload], %w[SetAName SetaName], %w[Save_URL SaveUrl], %w[ID Is]].each do |name, other|
+      refute Naming.equivalent?(name, other), name
+    end
+  end
+
   def test_suggests_a_name_that_follows_the_rules
     {
       ["user_id", { style: "PascalCase" }] => "UserId", ["HTTPServerID", { style: "camelCase" }] => "httpServerId",
