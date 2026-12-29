@@ -38,3 +38,4 @@
 - Skip JavaScript and TypeScript files without a GraphQL template sooner. Finding the templates in the 7,338 files of two apps takes 0.95 s of CPU time instead of 2.7 s.
 - List errors before warnings in Markdown reports. A report with many warnings left out the errors.
 - Accept `aliases:` for documents, the directories that aliases in `#import "~/user.fragment.graphql"` stand for. They select one of several fragments of a name.
+- Say in `compact` lines, the default outside a terminal, how to fix a problem, such as ``Choose a name such as `getUser`.``

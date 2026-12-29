@@ -27,7 +27,7 @@ class TestFormatter < Minitest::Test
   def test_compact
     assert_equal <<~TEXT, render("compact")
       error [core/input-error] No such file.
-      a b.graphql:3:5: error [names] Bad name `x`, 50% done:: (Query.x)
+      a b.graphql:3:5: error [names] Bad name `x`, 50% done:: Rename it. (Query.x)
       a b.graphql:4: warning [names] Long name.
       b.graphql: info [size] Large. (Query.y)
     TEXT

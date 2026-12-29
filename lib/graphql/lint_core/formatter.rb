@@ -41,7 +41,7 @@ module GraphQL
       def compact(record)
         position = record.location
         prefix = position&.path ? [position.path, position.line, position.column].compact.join(":") + ": " : ""
-        message = record.message.gsub(/[\r\n]+/, " ")
+        message = advice(record).gsub(/[\r\n]+/, " ")
         "#{prefix}#{record.severity} [#{record.rule_id}] #{message}#{coordinate(record)}"
       end
 
