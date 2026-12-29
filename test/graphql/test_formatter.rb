@@ -141,6 +141,13 @@ class TestFormatter < Minitest::Test
     assert_match(/^1 additional diagnostics were omitted\.\n\z/, exact.call(limit + 1))
   end
 
+  def test_markdown_lists_errors_before_warnings
+    severities = %i[warning info error warning error info]
+    records = severities.each_with_index.map { |severity, index| diagnostic("rule#{index}", severity, "text", nil) }
+    rows = Core::Formatter.render("markdown", result(records)).lines.drop(4)
+    assert_equal %w[rule2 rule4 rule0 rule3 rule1 rule5], rows.map { |row| row[/rule\d/] }
+  end
+
   def test_quiet_leaves_the_errors
     assert_equal render("compact").lines.first(2).join, render("compact", quiet: true)
     assert_equal render("github").lines.first(2).join, render("github", quiet: true)

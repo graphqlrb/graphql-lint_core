@@ -117,7 +117,8 @@ module GraphQL
       def markdown(diagnostics, result)
         lines = [summary(result), "", "| Severity | Rule | Location | Message |", "| --- | --- | --- | --- |"]
         length = lines.sum { |line| line.length + 1 }
-        diagnostics.each_with_index do |record, index|
+        ordered = LEVELS.keys.flat_map { |severity| diagnostics.select { |record| record.severity == severity } }
+        ordered.each_with_index do |record, index|
           position = record.location
           target = [position&.path, position&.line, position&.column].compact.join(":")
           target = record.coordinate if target.empty?

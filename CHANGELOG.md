@@ -36,3 +36,4 @@
 - Read files with many templates faster. The TypeScript files of a large frontend, with a generated file of 1,200 templates, take 4 s of CPU time instead of 15 s to lint.
 - Report the right lines with GraphQL-Ruby 2.5.0 to 2.6.11 below comments, descriptions, and strings that are not ASCII. A schema with Japanese descriptions stopped the tool with a `NoMethodError`. Loading the public schema of GitHub with 2.5.26 takes 0.9 s of CPU time instead of 16 s.
 - Skip JavaScript and TypeScript files without a GraphQL template sooner. Finding the templates in the 7,338 files of two apps takes 0.95 s of CPU time instead of 2.7 s.
+- List errors before warnings in Markdown reports. A report with many warnings left out the errors.
