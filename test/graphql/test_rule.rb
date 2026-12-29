@@ -174,10 +174,10 @@ class TestRule < Minitest::Test
     positions = ->(member, *locations) do
       reports(Parent) { |rule| locations.each { |location| rule.report(member, :bad, location: location) } }.map { |report| report.location&.to_a&.first(3) }
     end
-    assert_equal [["-", 2, 3], ["-", 2, 3], ["-", 3, 3], nil, ["other.graphql", 9, nil]], positions.(field, :start, :description, :name, :deprecation, other)
-    assert_equal [["-", 4, 24], ["-", 4, 3]], positions.(old, :deprecation, :start)
+    assert_equal [["-", 3, 3], ["-", 2, 3], ["-", 3, 3], nil, ["other.graphql", 9, nil]], positions.(field, :start, :description, :name, :deprecation, other)
+    assert_equal [["-", 4, 24], ["-", 4, 3], ["-", 4, 3]], positions.(old, :deprecation, :start, :description)
     assert_equal [["other.graphql", 9, nil], ["other.graphql", 9, nil], nil], positions.(other, :start, :name, :deprecation)
-    assert_equal [nil, nil], positions.(Object.new, :start, :name)
+    assert_equal [nil, nil, nil], positions.(Object.new, :start, :name, :description)
 
     reports = reports(Parent) do |rule|
       rule.report(field, :bad)

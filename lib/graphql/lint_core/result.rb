@@ -195,7 +195,7 @@ module GraphQL
             when "disable-next-line"
               next_line = @source.lines.each_index.drop(comment.line).find { |i| !@source.lines[i].match?(/\A\s*(?:#|\z)/) }
               line = next_line ? next_line + 1 : @source.lines.size + 1
-              [line, line]
+              [line, @source.skip_description(Location.new(path: @source.path, line: line, column: 1)).line]
             else [comment.line + 1, Float::INFINITY]
             end
             entries << Entry.new(comment: comment, rules: names, except: [], first: range.first, last: range.last, used: false)

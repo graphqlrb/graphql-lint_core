@@ -61,6 +61,7 @@ class TestResult < Minitest::Test
     "1\n2\n" => { "a" => [1, 2], "b" => [1, 2] },
     "# graphql-lint-disabled\n# disable\n3\n" => { "a" => [1, 2, 3], "b" => [1, 2, 3] },
     "# graphql-lint-disable-next-line\n\n  # note\n \n5\n6\n" => { "a" => [1, 2, 3, 4, 6], "b" => [1, 2, 3, 4, 6] },
+    "# graphql-lint-disable-next-line\n\"\"\"\n3\n\"\"\"\n5\n6\n" => { "a" => [1, 6], "b" => [1, 6] },
     "1\n2\n# graphql-lint-disable-next-line" => { "a" => [1, 2, 3], "b" => [1, 2, 3] },
     "1\n2 # graphql-lint-disable-file a\n3\n" => { "a" => [], "b" => [1, 2, 3] },
     "1\n2 # graphql-lint-disable a, b\n3\n4\n" => { "a" => [1, 2], "b" => [1, 2] },

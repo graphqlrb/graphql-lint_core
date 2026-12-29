@@ -5,15 +5,15 @@ module GraphQL
     # @api public
     class SchemaMember
       attr_reader :name, :node, :owner, :coordinate, :location, :description,
-        :description_style, :directives, :name_location
+        :description_style, :directives, :name_location, :description_location
 
       def initialize(index, name:, node: nil, owner: nil, coordinate: name, nodes: [node], builtin: false)
         @index, @node, @owner, @name, @coordinate = index, node, owner, name, coordinate
         @builtin = builtin
         source = index.source(node)
-        @location = source&.location(node)
-        @name_location = source&.name_location(node)
         @description = node.description if node.respond_to?(:description)
+        start, @location, @name_location = source&.locations(node)
+        @description_location = start if @description
         @description_style = source&.description_style(node)
         applications = nodes.compact.flat_map(&:directives)
         @directives = applications.each_with_index.map do |directive, position|

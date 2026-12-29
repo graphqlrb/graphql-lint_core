@@ -44,16 +44,18 @@ module GraphQL
         end
       end
 
-      def name_location(node)
-        start = location(node)
-        return start unless start && node.respond_to?(:name) && node.name
+      def skip_description(start) = after_description(start, tokens_from(start, 2))
 
-        tokens, = lexical_index
-        index = tokens.bsearch_index { |line, column, _| ([line, column] <=> [start.line, start.column]) >= 0 }
-        tokens[index || tokens.length, 8].each do |line, column, token|
-          return Location.new(path: path, line: line, column: column) if token == node.name
-        end
-        start
+      def name_location(node) = locations(node).last
+
+      # Where a node starts, where it starts without its description, and where its name is.
+      def locations(node)
+        start = location(node)
+        return [] unless start
+
+        tokens = tokens_from(start, 8)
+        line, column = tokens.find { |_, _, token| token == node.name } if node.respond_to?(:name) && node.name
+        [start, after_description(start, tokens), line ? Location.new(path: path, line: line, column: column) : start]
       end
 
       def description_style(node)
@@ -78,6 +80,19 @@ module GraphQL
       end
 
       private
+
+      def after_description(start, tokens)
+        first, second = tokens
+        return start unless second && first.last.start_with?('"')
+
+        Location.new(path: path, line: second[0], column: second[1])
+      end
+
+      def tokens_from(start, count)
+        tokens, = lexical_index
+        index = tokens.bsearch_index { |line, column, _| ([line, column] <=> [start.line, start.column]) >= 0 }
+        tokens[index || tokens.length, count]
+      end
 
       def lexical_index
         @lexical_index ||= begin

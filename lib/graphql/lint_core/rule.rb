@@ -157,10 +157,12 @@ module GraphQL
 
       def member_location(member, location)
         case location
-        when :start, :description
+        when :start
           member.is_a?(Location) ? member : (member.location if member.respond_to?(:location))
         when :name
           member.respond_to?(:name_location) ? member.name_location : member_location(member, :start)
+        when :description
+          (member.description_location if member.respond_to?(:description_location)) || member_location(member, :start)
         when :deprecation
           member.deprecation&.location if member.respond_to?(:deprecation)
         else location

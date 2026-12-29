@@ -27,3 +27,5 @@
 - Accept a schema that defines the built-in scalars, such as `scalar Int`. Some tools print them.
 - Show how to fix a finding in the `github`, `sarif`, and `markdown` formats too. An annotation said that a connection is invalid, but not which field it lacks.
 - Compare names regardless of how acronyms are written with `Naming.equivalent?`, for rules that derive one name from another.
+- Report the line of a definition instead of the first line of its description. An annotation could be far from the changed line, where GitHub does not show it in the diff.
+- Apply `graphql-lint-disable-next-line` above a description to the definition too. It did not suppress rules about names.

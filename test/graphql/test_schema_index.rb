@@ -95,7 +95,7 @@ class TestSchemaIndex < Minitest::Test
   end
 
   def test_describes_the_schema
-    assert_equal ["The API.", ["-", 5, 1], %w[meta tag]], [index.schema_description, index.schema_location.to_a.first(3), index.schema_directives.map(&:name)]
+    assert_equal ["The API.", ["-", 6, 1], %w[meta tag]], [index.schema_description, index.schema_location.to_a.first(3), index.schema_directives.map(&:name)]
     assert_equal({ "query" => "Query", "mutation" => "Change" }, index.roots)
     assert_equal ["Query", "node", "BIG", nil], [index.find("Query"), index.find("Query.node"), index.find("TagSize.BIG")].map { |member| member.graphql_member.graphql_name } + [Core::SchemaIndex.new(GraphQL.parse(SDL), []).find("Query").graphql_member]
 
