@@ -106,7 +106,7 @@ class TestConfig < Minitest::Test
       "a: [\n" => /\Afile\.yml: \(file\.yml\): did not find/,
       "version: 1\nrules: &a {}\nignore: *a\n" => /\Afile\.yml: Alias parsing was not enabled/,
       "version: 1\nrules: !ruby/object:Object {}\n" => /\Afile\.yml: Tried to load unspecified class: Object/,
-      "rules: {}\n" => /\Afile\.yml: version is required\.\z/,
+      "rules: {}\n" => /\Afile\.yml: version is required\. Add "version: 1"\.\z/,
       "version: 1\nextend: a\n" => /\Afile\.yml: Unknown setting extend\. Did you mean "extends"\?\z/,
       "version: 1\nextends: base.yml\n" => /\Afile\.yml: Expected a YAML mapping\.\z/,
       "version: 1\nextends: file.yml\n" => /\Afile\.yml: Circular extends at #{Regexp.escape(at("file.yml"))}\.\z/

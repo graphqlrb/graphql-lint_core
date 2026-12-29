@@ -31,7 +31,7 @@ module GraphQL
         end
         unknown_keys(config, keys, "")
         if input && !input.is_a?(Hash) && !config.key?("version")
-          raise InputError, "version is required."
+          raise InputError, "version is required. Add \"version: 1\"."
         end
         fallback = defaults.fetch("extends", presets.key?("recommended") ? ["recommended"] : [])
         config = apply_extends(config, fallback, presets, keys, [], file: (input unless input.is_a?(Hash)))
