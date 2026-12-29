@@ -56,6 +56,41 @@ class LintCoreOperationsTest < Minitest::Test
     assert_equal "Fragment `Bits` has 2 definitions, and no `#import` comment selects one of them: `app/admin/bits.gql`, `app/shared/bits.gql`.", set.diagnostics.first.message
   end
 
+  def test_aliases_name_the_directories_of_import_comments
+    documents = {
+      "app/js/bits.gql" => "fragment Bits on Query { ...More }",
+      "app/js/more.gql" => "fragment More on Query { name }",
+      "ee/app/js/bits.gql" => "fragment Bits on Query { id }",
+      "app/js/plain.gql" => "#import \"~/bits.gql\"\nquery Plain { ...Bits }",
+      "app/js/first.gql" => "#import \"~/any/bits.gql\"\nquery First { ...Bits }",
+      "app/js/other.gql" => "#import \"~/gone/bits.gql\"\nquery Other { ...Bits }"
+    }
+    selected = lambda do |aliases, files = documents|
+      set = GraphQL::LintCore::Documents::DocumentSet.new(files, aliases: aliases)
+      [set, set.operations.to_h { |operation| [operation.name, set.resolve(operation.node.selections.first)&.path] }]
+    end
+
+    set, paths = selected.call({ "~" => "app/js", "~/any" => ["ee/app/js", "app/js"] })
+    assert_equal({ "Plain" => "app/js/bits.gql", "First" => "ee/app/js/bits.gql", "Other" => nil }, paths)
+    assert_equal [true, true, true], set.fragments.map { |fragment| set.candidate?(fragment) }
+    assert_equal ["app/js/other.gql"], set.diagnostics.map { |diagnostic| diagnostic.location.path }
+    refute_match(/aliases/, set.diagnostics.first.message)
+
+    _, paths = selected.call({ "~" => "app/js", "~/any" => ["missing", "app/js"] })
+    assert_equal "app/js/bits.gql", paths["First"]
+
+    set, = selected.call({ "~/any" => ["ee/app/js", "app/js"] }, documents.except("app/js/plain.gql", "app/js/other.gql"))
+    assert_equal({ "app/js/bits.gql" => true, "app/js/more.gql" => true, "ee/app/js/bits.gql" => false },
+      set.fragments.to_h { |fragment| [fragment.path, set.candidate?(fragment)] })
+
+    set, paths = selected.call({})
+    assert_equal [nil], paths.values.uniq
+    assert_equal [true, true, true], set.fragments.map { |fragment| set.candidate?(fragment) }
+    hints = set.diagnostics.to_h { |diagnostic| [diagnostic.location.path, diagnostic.message[/Set .*/]] }
+    assert_equal "Set `documents.aliases` to the directory of `~`.", hints.fetch("app/js/plain.gql")
+    assert_nil hints.fetch("app/js/other.gql")
+  end
+
   def test_names_a_few_of_the_files_that_define_a_fragment
     message = ->(count) { document_set("q.gql" => "{ ...F }", **(1..count).to_h { |number| ["#{number}.gql", "fragment F on Query { name }"] }).diagnostics.first.message[/them: (.*)/, 1] }
     assert_equal ["`1.gql`, `2.gql`, `3.gql`, `4.gql`.", "`1.gql`, `2.gql`, `3.gql`, and 2 more."], [message.(4), message.(5)]

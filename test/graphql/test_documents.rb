@@ -32,6 +32,10 @@ class TestDocuments < Minitest::Test
     assert_match(/must be a path-to-text mapping or a document source/, assert_raises(Core::InputError) { Core::DocumentSet.new(["a.graphql"]) }.message)
     error = assert_raises(Core::ConfigError) { Core::DocumentSet.new({}, fragment_resolution: "local") }
     assert_equal "documents.fragment_resolution must be global or same_file.", error.message
+    ["app", { "~" => 1 }, { "~" => ["app", nil] }].each do |aliases|
+      error = assert_raises(Core::ConfigError) { Core::DocumentSet.new({}, aliases: aliases) }
+      assert_equal "documents.aliases must map each name to a directory or a list of directories.", error.message
+    end
     assert_empty Core::DocumentSet.new({}, fragment_resolution: :same_file).documents
   end
 

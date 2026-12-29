@@ -64,11 +64,16 @@ module GraphQL
 
         attr_reader :documents, :operations, :fragments, :diagnostics, :sources, :units, :spreads
 
-        def initialize(documents, fragment_resolution: "global")
+        def initialize(documents, fragment_resolution: "global", aliases: {})
           @resolution = fragment_resolution.to_s
           unless %w[global same_file].include?(@resolution)
             raise ConfigError, "documents.fragment_resolution must be global or same_file."
           end
+          unless aliases.is_a?(Hash) && aliases.values.flatten.all?(String)
+            raise ConfigError, "documents.aliases must map each name to a directory or a list of directories."
+          end
+
+          @aliases = aliases.sort_by { |name, _| -name.length }.map { |name, directories| [name, Array(directories)] }
 
           @sources = []
           @documents = []
@@ -80,6 +85,7 @@ module GraphQL
           @targets = {}.compare_by_identity
           @edges = {}
           @unresolved_names = {}
+          @candidates = []
           @imports = {}
           @ordinals = Hash.new(0)
           @issues = []
@@ -107,6 +113,12 @@ module GraphQL
           return [definition.display_name] if definition.operation?
 
           @uses.fetch(definition, [])
+        end
+
+        # Whether a spread may take this fragment, although it is not clear or another one comes first.
+        def candidate?(fragment)
+          @reachable_candidates ||= @candidates.uniq.flat_map { |item| [item, *dependencies(item)] }.to_h { |item| [item, true] }
+          @reachable_candidates.key?(fragment)
         end
 
         def diagnostics_for(unit)
@@ -262,8 +274,9 @@ module GraphQL
                   @targets[node] = candidates.first
                 else
                   @unresolved_names[definition] << node.name
+                  @candidates.concat(candidates)
                   @issues << [definition, { rule_id: "spec/known-fragment-names", severity: :error,
-                    message: unresolved_message(node.name, candidates),
+                    message: unresolved_message(node.name, candidates, definition.source),
                     location: definition.source.location(node.line, node.col),
                     data: { fragment: node.name },
                     related: candidates.map { |candidate| { location: candidate.location, message: "Candidate definition" } } }]
@@ -275,14 +288,17 @@ module GraphQL
           end
         end
 
-        # Follows the `#import "path"` comments that bundlers read. The first segment of a path may be an alias of a directory.
+        # Follows the `#import "path"` comments that bundlers read.
         def imported(source, candidates)
           paths = @imports[source.path] ||= source.parse_text.scan(IMPORT).flatten
           found = paths.flat_map do |path|
-            if path.start_with?(".")
-              target = File.expand_path(path, File.dirname(source.path))
-              candidates.select { |candidate| File.expand_path(candidate.path) == target }
+            if (targets = import_targets(path, source))
+              first, *others = targets.map { |target| candidates.select { |candidate| File.expand_path(candidate.path) == target } }
+                                      .reject(&:empty?)
+              @candidates.concat(others.flatten) # A build without the first directory takes these.
+              first || []
             else
+              # The first segment may be an alias that the settings do not name.
               [path, path.split("/", 2).last].lazy.map do |suffix|
                 candidates.select { |candidate| "/#{candidate.path}".end_with?("/#{suffix}") }
               end.find(&:any?) || []
@@ -291,12 +307,23 @@ module GraphQL
           found.size == 1 ? found : candidates
         end
 
-        def unresolved_message(name, candidates)
+        def import_targets(path, source)
+          return [File.expand_path(path, File.dirname(source.path))] if path.start_with?(".")
+
+          name, directories = @aliases.find { |key, _| path.start_with?("#{key}/") }
+          directories&.map { |directory| File.expand_path(path.delete_prefix("#{name}/"), directory) }
+        end
+
+        def unresolved_message(name, candidates, source)
           return "Fragment `#{name}` could not be resolved." if candidates.empty?
 
           places = candidates.map { |candidate| "`#{candidate.path}`" }.uniq
           places = [*places.first(3), "and #{places.size - 3} more"] if places.size > 4
-          "Fragment `#{name}` has #{candidates.size} definitions, and no `#import` comment selects one of them: #{places.join(", ")}."
+          message = "Fragment `#{name}` has #{candidates.size} definitions, and no `#import` comment selects one of them: #{places.join(", ")}."
+          unnamed = @imports.fetch(source.path, []).find do |path|
+            !import_targets(path, source) && candidates.any? { |candidate| candidate.path.end_with?("/#{path.split("/", 2).last}") }
+          end
+          unnamed ? "#{message} Set `documents.aliases` to the directory of `#{unnamed.split("/").first}`." : message
         end
 
         def find_cycles

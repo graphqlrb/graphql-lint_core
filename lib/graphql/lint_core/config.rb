@@ -112,6 +112,7 @@ module GraphQL
         docs = data["documents"]
         if docs.is_a?(Hash)
           %w[include exclude].each { |key| docs[key] = map_paths(docs[key], dir) if docs.key?(key) }
+          docs["aliases"] = docs["aliases"].transform_values { |value| map_paths(value, dir) } if docs["aliases"].is_a?(Hash)
         elsif docs
           data["documents"] = map_paths(docs, dir)
         end
