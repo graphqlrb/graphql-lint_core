@@ -97,13 +97,14 @@ module GraphQL
         query = GraphQL::Query.new(@schema, document: unit.document, warden: @warden)
         errors = @validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map(&:to_h)
         unused, others = errors.partition { |error| error.dig("extensions", "code") == "variableNotUsed" }
-        unused = really_unused(unused, unit.document) if unused.any?
+        unused = unit.dynamic ? [] : really_unused(unused, unit.document) if unused.any?
         (others + unused).map { |error| diagnostic(error, unit) }
       end
 
       private
 
-      # The validator skips what is below an unknown field, and calls the variables there unused. An unknown fragment may use any.
+      # The validator skips what is below an unknown field, and calls the variables there unused. An unknown fragment may use any,
+      # and so may an expression in a template.
       def really_unused(errors, document)
         nodes = [document]
         nodes.each { |node| nodes.concat(node.children) }

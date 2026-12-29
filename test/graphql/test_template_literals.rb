@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../test_helper"
+require "stringio"
 require "timeout"
 require "tmpdir"
 
@@ -27,7 +28,7 @@ class TestTemplateLiterals < Minitest::Test
   end
 
   def test_leaves_what_is_no_document
-    ["`{ a }`", "sql`{ a }`", "mygql`{ a }`", "$gql`{ a }`", "client.gql`{ a }`", "gqlError `{ a }`", "gql``", "gql`${A}\n${B}`",
+    ["`{ a }`", "sql`{ a }`", "mygql`{ a }`", "$gql`{ a }`", "client.gql`{ a }`", "`${URL}/graphql`; a = \"`\"", "gqlError `{ a }`", "gql``", "gql`${A}\n${B}`",
       "// gql`{ a }`", "/* gql`{ a }` */", "/**\n * gql`{ a }`\n */", "\"gql`{ a }`\"", "'\\'gql`{ a }`'", "gql`{ a }",
       "s.matchAll(/gql`([\\s\\S]*?)`/g)", "a = /b[/]c = gql`(d)`;/g", "a = b ? /gql`c`/ : 1", ""].each do |text|
       assert_empty documents(text), text
@@ -60,6 +61,35 @@ class TestTemplateLiterals < Minitest::Test
     assert_equal [["core/syntax-error", 2], ["spec/executable-definitions", 3], ["spec/known-fragment-names", 4]],
       set.diagnostics.map { |item| [item.rule_id, item.location.line] }.sort
     assert_equal %w[C], set.operations_for(set.fragments.first)
+  end
+
+  def test_a_template_with_an_expression_for_a_part_of_a_definition_is_not_checked
+    outcome = ->(text) { Core::DocumentSet.new({ "a.js" => "gql`#{text}`" }).diagnostics.map { |item| [item.rule_id, item.severity, item.location.column] } }
+    unchecked = [["core/limited-input", :info, 6]]
+    ["{ ${A}(b: 1) }", "{ a(b: [${A}!]) }", "{ a { b } ...${A} }", "{ a { b } ${A}(c: 1) }", "fragment ${A} on Query { a }",
+      "{ ${A}(b: 1) # }\n }"].each { |text| assert_equal unchecked, outcome.(" #{text}"), text }
+    ["{ a( } ${A}", "${A} { a( }", "{ a { b } ${A} ${B}", "query A { a } ${A}${B} # ${C}\n query { b(: 1) } ${D}"].each do |text|
+      assert_equal [["core/syntax-error", :error]], outcome.(text).map { |item| item.first(2) }, text
+    end
+    assert_empty outcome.("query Get${A}($a: Int) { a }")
+    assert_empty outcome.("query A { a } ${A}${B} # ${C}\n ${D} query B { b { c } ${E} }")
+  end
+
+  def test_an_expression_in_a_template_may_use_the_variables
+    loaded = Core::SchemaLoader.load("-", stdin: StringIO.new("type Query { a: Int }"))
+    unused = lambda do |text|
+      set = Core::DocumentSet.new({ "a.js" => text, "b.js" => "gql`fragment F on Query { a ${G} }`" })
+      Core::OperationValidator.new(loaded).validate(set).map(&:rule_id)
+    end
+    query = "query Q($b: Int) { a } ${F}"
+    assert_equal ["spec/no-unused-variables"], unused.("gql`#{query}`")
+    assert_empty unused.("gql`#{query.sub("a }", "a ${B} }")}`")
+    assert_empty unused.("gql`#{query.sub("a }", "...F }")}`")
+  end
+
+  def test_code_that_reads_a_fragment_from_a_cache_uses_it
+    used = ->(code) { Core::DocumentSet.new({ "a.ts" => "const F = gql`fragment F on Query { a }`; #{code}" }).then { |set| set.candidate?(set.fragments.first) } }
+    assert_equal [true, true, false, false], ["client.readFragment({ fragment: F })", "cache.writeFragment({ fragment: F })", "useFragment(F)", ""].map(&used)
   end
 
   def test_a_template_with_only_type_definitions_is_a_schema

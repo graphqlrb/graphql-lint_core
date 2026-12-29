@@ -54,13 +54,14 @@ module GraphQL
         def location = source.location(1, 1)
       end
 
-      Unit = Data.define(:definition, :document, :fragments, :sources, :fragment_aliases) do
+      Unit = Data.define(:definition, :document, :fragments, :sources, :fragment_aliases, :dynamic) do
         def operation = definition.operation? ? definition : nil
       end
 
       class DocumentSet
         IMPORT = /^[ \t]*#[ \t]*import[ \t]+["']([^"'\n]+)["']/
-        private_constant :IMPORT
+        CACHE_ACCESS = /\b(?:read|write|update|watch)Fragment\b/ # methods of Apollo Client that take a fragment
+        private_constant :IMPORT, :CACHE_ACCESS
 
         attr_reader :documents, :operations, :fragments, :diagnostics, :sources, :units, :spreads
 
@@ -87,6 +88,7 @@ module GraphQL
           @unresolved_names = {}
           @candidates = []
           @imports = {}
+          @dynamic = {} # The files with a template of which an expression makes a part
           @ordinals = Hash.new(0)
           @issues = []
           @uses = Hash.new { |hash, key| hash[key] = [] }
@@ -115,7 +117,7 @@ module GraphQL
           @uses.fetch(definition, [])
         end
 
-        # Whether a spread may take this fragment, although it is not clear or another one comes first.
+        # Whether something may use this fragment that is not clear: a spread, or code that reads it from a cache.
         def candidate?(fragment)
           @reachable_candidates ||= @candidates.uniq.flat_map { |item| [item, *dependencies(item)] }.to_h { |item| [item, true] }
           @reachable_candidates.key?(fragment)
@@ -150,15 +152,19 @@ module GraphQL
             text, templates = TemplateLiterals.extract(source.text)
             return if templates.empty?
 
+            cached = source.text.match?(CACHE_ACCESS)
+            @dynamic[path] = templates.any?(&:dynamic?)
+
             source = SourceFile.new(path: path, text: text)
           end
           @sources << source
           definitions = if templates
-            parse_together(templates, source) || templates.filter_map { |template| parse_part(template.padded, source) }
+            parse_together(templates, source) || templates.filter_map { |template| parse_part(template.padded, source, template) }
           else
             [parse_part(source.parse_text, source)].compact
           end
           @documents << Document.new(source: source, definitions: definitions.flatten) if definitions.any?
+          @candidates.concat(definitions.flatten.select(&:fragment?)) if cached
         rescue InputError => error
           @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
             message: error.message, location: Location.new(path: path, line: 1, column: 1))
@@ -177,12 +183,20 @@ module GraphQL
           nil
         end
 
-        def parse_part(text, source)
+        def parse_part(text, source, template = nil)
           definitions_of(Parser.parse(text, filename: source.path).definitions, source)
         rescue GraphQL::ParseError => error
+          return unchecked(source.location(*template.start)) if template&.dynamic?
+
           location = source.location(error.line || 1, error.col || 1)
           @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
             message: error.message, location: location)
+          nil
+        end
+
+        def unchecked(location)
+          @diagnostics << Diagnostic.new(rule_id: "core/limited-input", severity: :info, location: location,
+            message: "This template was not checked, because a `${...}` in it stands for a part of a definition.")
           nil
         end
 
@@ -207,6 +221,8 @@ module GraphQL
               @operations << definition
             when GraphQL::Language::Nodes::FragmentDefinition
               unless node.name
+                next unchecked(source.location(node)) if @dynamic[source.path]
+
                 executable_error(source, node, "An executable fragment must have a name.")
                 next
               end
@@ -412,7 +428,8 @@ module GraphQL
           end
 
           document = GraphQL::Language::Nodes::Document.new(definitions: nodes)
-          Unit.new(definition: definition, document: document, fragments: fragments, sources: sources, fragment_aliases: aliases)
+          Unit.new(definition: definition, document: document, fragments: fragments, sources: sources, fragment_aliases: aliases,
+            dynamic: definitions.any? { |item| @dynamic[item.path] })
         end
 
         def rewrite_spreads(node, renamed)

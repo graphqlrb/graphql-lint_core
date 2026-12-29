@@ -40,3 +40,6 @@
 - Accept `aliases:` for documents, the directories that aliases in `#import "~/user.fragment.graphql"` stand for. They select one of several fragments of a name.
 - Say in `compact` lines, the default outside a terminal, how to fix a problem, such as ``Choose a name such as `getUser`.``
 - Find the positions of types and fields only for the ones that are reported. Comparing two versions of GitLab's schema of 4.4 MB takes 6.8 s of CPU time instead of 8.0 s.
+- Do not report a template as invalid when a `${...}` in it stands for a part of a definition, such as ``gql`{ ${field}(first: 1) { id } }` ``. An `info` says that it was not checked. Variables that such an expression may use are not called unused.
+- Do not take the end of a URL such as `` `${host}/graphql` `` for the start of a document.
+- Treat the fragments of a JavaScript file that calls `readFragment`, `writeFragment`, `updateFragment` or `watchFragment` as used.
