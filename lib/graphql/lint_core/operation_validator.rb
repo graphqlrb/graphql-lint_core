@@ -76,6 +76,10 @@ module GraphQL
         @max_errors = max_errors
         # The default warden hides types that no root type leads to, and validation then says that they do not exist.
         @warden = GraphQL::Schema::Warden::NullWarden.new(context: GraphQL::Query::NullContext.instance, schema: @schema)
+        # A schema that defines them describes what the client resolves, too.
+        @client_directives = ClientDirectives::NAMES.reject { |name| @schema.directives.key?(name) }
+        @client_directive = /@(?:#{Regexp.union(@client_directives)})\b/
+        @client_sources = {}.compare_by_identity
         @validator = GraphQL::StaticValidation::Validator.new(schema: @schema,
           rules: VALIDATION_RULES)
       end
@@ -94,7 +98,10 @@ module GraphQL
       end
 
       def validate_unit(unit)
-        query = GraphQL::Query.new(@schema, document: unit.document, warden: @warden)
+        document = sent_document(unit)
+        return [] unless document
+
+        query = GraphQL::Query.new(@schema, document: document, warden: @warden)
         errors = @validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map(&:to_h)
         unused, others = errors.partition { |error| error.dig("extensions", "code") == "variableNotUsed" }
         unused = unit.dynamic ? [] : really_unused(unused, unit.document) if unused.any?
@@ -102,6 +109,13 @@ module GraphQL
       end
 
       private
+
+      def sent_document(unit)
+        marked = [unit.definition, *unit.fragments].any? do |definition|
+          @client_sources.fetch(definition.source) { |source| @client_sources[source] = source.text.match?(@client_directive) }
+        end
+        marked ? ClientDirectives.new(unit.document, @client_directives).document : unit.document
+      end
 
       # The validator skips what is below an unknown field, and calls the variables there unused. An unknown fragment may use any,
       # and so may an expression in a template.

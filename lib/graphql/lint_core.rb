@@ -20,6 +20,7 @@ module GraphQL
     autoload :Documents, "graphql/lint_core/documents"
     autoload :DocumentSet, "graphql/lint_core/documents"
     autoload :TemplateLiterals, "graphql/lint_core/template_literals"
+    autoload :ClientDirectives, "graphql/lint_core/client_directives"
     autoload :OperationValidator, "graphql/lint_core/operation_validator"
     autoload :TypedWalker, "graphql/lint_core/typed_walker"
     autoload :UsageIndex, "graphql/lint_core/usage_index"

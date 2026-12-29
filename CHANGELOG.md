@@ -44,3 +44,4 @@
 - Do not take the end of a URL such as `` `${host}/graphql` `` for the start of a document.
 - Treat the fragments of a JavaScript file that calls `readFragment`, `writeFragment`, `updateFragment` or `watchFragment` as used.
 - Resolve a spread of a fragment with several definitions when they are all equal, such as those of a `.graphql` file and of the code generated from it.
+- Validate an operation as Apollo Client sends it, which is without the parts marked with `@client` and without `@connection`, `@nonreactive` and `@unmask`. A schema that defines one of these directives keeps it in the validation.
