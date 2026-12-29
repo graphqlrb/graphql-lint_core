@@ -8,7 +8,7 @@ class TestSourceFile < Minitest::Test
 
   def test_a_location_counts_characters
     source = source("query Q { a(b: \"\"\"\né\"\"\") c }\n")
-    field = GraphQL.parse(source.parse_text).definitions.first.selections.last
+    field = Core::Parser.parse(source.parse_text, filename: "a.graphql").definitions.first.selections.last
     assert_equal ["a.graphql", 2, 7], source.location(field).to_a.first(3)
     assert_equal [["a.graphql", 2, nil, nil, nil], ["a.graphql", 3, 3, nil, nil], nil], [source.location(2).to_a, source.location(3, 3).to_a, source.location(nil)]
     assert_nil source("a", generated: true).location(1, 1)
@@ -17,7 +17,7 @@ class TestSourceFile < Minitest::Test
   def test_a_byte_order_mark_is_not_a_part_of_the_text
     source = source("\uFEFFtype Query { a: Int }")
     assert_equal "type Query { a: Int }", source.text
-    assert_equal 6, source.name_location(GraphQL.parse(source.parse_text).definitions.first).column
+    assert_equal 6, source.name_location(Core::Parser.parse(source.parse_text, filename: "a.graphql").definitions.first).column
     assert_equal ["Expected UTF-8 text in a.graphql.", "Invalid UTF-8 in a.graphql."],
       [nil, "\xFF"].map { |text| assert_raises(Core::InputError) { source(text) }.message }
   end
@@ -36,7 +36,7 @@ class TestSourceFile < Minitest::Test
       query Q($id: ID) @tag { id, x: id @tag, ...Q }
     GRAPHQL
     source = source(text.sub("extend ", ""))
-    nodes = GraphQL.parse(source.parse_text).definitions
+    nodes = Core::Parser.parse(source.parse_text, filename: "a.graphql").definitions
     fields = nodes[1].fields
     query = nodes[2]
     columns = ->(*items) { items.map { |node| source.name_location(node).to_a[1, 2] } }
@@ -46,7 +46,7 @@ class TestSourceFile < Minitest::Test
     assert_equal [[5, 14], [6, 1]], columns.(fields.first.merge(name: "renamed"), GraphQL::Language::Nodes::OperationDefinition.new(line: 6, col: 1))
 
     extension = source("extend type Query { id: ID }")
-    assert_equal 13, extension.name_location(GraphQL.parse(extension.text).definitions.first).column
+    assert_equal 13, extension.name_location(Core::Parser.parse(extension.text, filename: "a.graphql").definitions.first).column
     assert_nil source(text, generated: true).name_location(query)
   end
 

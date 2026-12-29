@@ -69,6 +69,15 @@ class TestTemplateLiterals < Minitest::Test
     assert_equal 1, set.operations.size
   end
 
+  def test_parses_the_templates_of_a_file_at_once
+    parses = ->(text) do
+      count = 0
+      TracePoint.new(:call) { |call| count += 1 if call.self.equal?(Core::Parser) && call.method_id == :parse }.enable { Core::DocumentSet.new({ "a.ts" => text }) }
+      count
+    end
+    assert_equal [1, 1, 3], [parses.("gql`{ a }`"), parses.("gql`{ a }`;\n gql` # あ\n\n , query B { b } { c }`; gql`  fragment F on Q { a }`"), parses.("gql`{ a }`; gql`{ b`")]
+  end
+
   # Read together, these templates would make other documents than each one makes alone.
   def test_no_template_ends_in_the_next_one
     {

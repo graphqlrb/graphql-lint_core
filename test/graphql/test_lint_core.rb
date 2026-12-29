@@ -93,7 +93,7 @@ class TestLintCore < Minitest::Test
   def test_name_locations_count_characters_across_lines_and_strings
     text = "# one, two\r\n\"\"\"\nOld type A\n\"\"\" type  Query {\n\t\"é\" a: Int, b: Int # 最後\n}"
     source = Core::SourceFile.new(path: "schema.graphql", text: text)
-    query = GraphQL.parse(source.parse_text).definitions.first
+    query = Core::Parser.parse(source.parse_text, filename: "a.graphql").definitions.first
     locations = [query, *query.fields].map { |node| source.name_location(node).to_a.first(3) }
     assert_equal [["schema.graphql", 4, 11], ["schema.graphql", 5, 6], ["schema.graphql", 5, 14]], locations
     assert_equal [[1, 1, "one, two"], [5, 21, "最後"]], source.comments.map(&:to_a)
@@ -153,6 +153,20 @@ class TestSchemaInputs < Minitest::Test
       assert_equal 2, loaded.fatal_diagnostics.size
       assert_equal ["a.graphql", "b.graphql"], loaded.fatal_diagnostics.map { |item| File.basename(item.location.path) }
     end
+  end
+
+  def test_counts_lines_and_columns_after_text_that_is_not_ascii
+    loaded = Core::SchemaLoader.load("-", stdin: StringIO.new("\"\"\"\n#{"説明です。\n" * 9}\"\"\"\ntype Query {\n  \"利用者\"\n  a: Int\n  \"日\" b: Int\n}\n"))
+    members = %w[Query Query.a Query.b].map { |name| loaded.index.find(name) }
+    assert_equal [[12, 1], [14, 3], [15, 7]], members.map { |member| member.location.to_a[1, 2] }
+    assert_equal [%i[block inline inline], "説明です。"], [members.map(&:description_style), members.first.description.lines.first.chomp]
+
+    comment = "# #{"日本語の説明です。" * 9}\n"
+    set = Core::DocumentSet.new({ "a.graphql" => "#{comment}query A {\n  a(b: \"あ\", c: 1)\n}\n", "b.graphql" => "#{comment}{ a }\n { b(c: \"い\") } }", "c.graphql" => comment })
+    field = set.operations.first.node.selections.first
+    assert_equal [[2, 1], [3, 3], [3, 13]], [set.operations.first.node, field, field.arguments.last].map { |node| set.sources.first.location(node).to_a[1, 2] }
+    assert_equal [["b.graphql", 3, 16], ["c.graphql", 1, 1]], set.diagnostics.map { |item| item.location.to_a.first(3) }
+    assert_match(/at \[3, 16\]/, set.diagnostics.first.message)
   end
 
   def test_uses_codepoint_columns_on_unterminated_final_lines

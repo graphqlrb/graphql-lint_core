@@ -28,6 +28,7 @@ module GraphQL
 end
 
 require_relative "lint_core/diagnostic"
+require_relative "lint_core/parser"
 require_relative "lint_core/source_file"
 require_relative "lint_core/coordinate"
 require_relative "lint_core/schema_values"

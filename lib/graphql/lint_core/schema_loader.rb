@@ -189,7 +189,7 @@ module GraphQL
       end
 
       def parse(source)
-        GraphQL.parse(source.parse_text, filename: source.path).definitions.reject do |node|
+        Parser.parse(source.parse_text, filename: source.path).definitions.reject do |node|
           case node
           when Nodes::DirectiveDefinition then standard_directive?(node)
           when Nodes::ScalarTypeDefinition then SchemaIndex::SCALARS.include?(node.name) && node.directives.empty?

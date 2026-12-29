@@ -5,8 +5,6 @@ module GraphQL
     # @api public
     class SourceFile
       Comment = Struct.new(:line, :column, :text, keyword_init: true)
-      PROBE = 'type Query { "あ" value: Int }'
-      BYTE_COLUMNS = GraphQL.parse(PROBE).definitions.first.fields.first.type.col == PROBE.split("Int").first.bytesize + 1
       TOKEN = /"""(?:\\\x22\x22\x22|(?!""").)*"""|"(?:\\.|[^"\\])*"|#[^\r\n]*|[_A-Za-z][_0-9A-Za-z]*|[^\s,]/m
       CHUNK = /#{TOKEN}|[\s,]+/m
 
@@ -32,16 +30,8 @@ module GraphQL
       def location(line, column = nil)
         line, column = line.position if line.respond_to?(:position)
         return if generated? || line.nil?
-        column = codepoint_column(line, column)
-        Location.new(path: path, line: line, column: column)
-      end
 
-      def codepoint_column(line, column)
-        if BYTE_COLUMNS && column && lines[line - 1]
-          lines[line - 1].byteslice(0, column - 1).to_s.scrub.length + 1
-        else
-          column
-        end
+        Location.new(path: path, line: line, column: column)
       end
 
       def skip_description(start) = after_description(start, tokens_from(start, 2))
@@ -71,9 +61,7 @@ module GraphQL
       end
 
       def schema_description(node)
-        line, column = node.position
-        column = codepoint_column(line, column)
-        token = lexical_index.first.bsearch { |row, col, _| ([row, col] <=> [line, column]) >= 0 }&.last
+        token = lexical_index.first.bsearch { |line, column, _| ([line, column] <=> node.position) >= 0 }&.last
         if token&.start_with?('"')
           GraphQL.parse("#{token} type Description { value: Int }").definitions.first.description
         end

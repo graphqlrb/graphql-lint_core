@@ -155,7 +155,7 @@ module GraphQL
         # GraphQL-Ruby counts the lines before a template again for each one, which takes long in a file with a thousand.
         # Returns nothing unless every template starts with a definition, because one could end in the next template.
         def parse_together(templates, source)
-          nodes = GraphQL.parse(source.parse_text, filename: source.path).definitions
+          nodes = Parser.parse(source.parse_text, filename: source.path).definitions
           starts = templates.to_set(&:start)
           groups = nodes.slice_when { |_, node| starts.include?(source.location(node).to_a[1, 2]) }.to_a
           return unless groups.map { |group| source.location(group.first).to_a[1, 2] } == starts.to_a
@@ -166,7 +166,7 @@ module GraphQL
         end
 
         def parse_part(text, source)
-          definitions_of(GraphQL.parse(text, filename: source.path).definitions, source)
+          definitions_of(Parser.parse(text, filename: source.path).definitions, source)
         rescue GraphQL::ParseError => error
           location = source.location(error.line || 1, error.col || 1)
           @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
