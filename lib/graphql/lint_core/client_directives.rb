@@ -2,16 +2,26 @@
 
 module GraphQL
   module LintCore
-    # What Apollo Client sends of an operation: without the parts marked with @client, which it resolves itself, and
-    # without its other directives. Follows removeDirectivesFromDocument of Apollo Client.
+    # What Apollo Client or Relay sends of an operation: without the parts marked with @client, which Apollo Client resolves
+    # itself, and without the other directives of the client. Follows removeDirectivesFromDocument of Apollo Client.
     class ClientDirectives
       Nodes = GraphQL::Language::Nodes
       NAMES = %w[client connection nonreactive unmask].freeze
-      private_constant :Nodes
+      # Those in relay-extensions.graphql of the Relay compiler. RelayArguments takes care of the last two.
+      RELAY_NAMES = %w[
+        alias appendEdge appendNode assignable catch connection dangerously_unaliased_fixme deleteEdge deleteRecord
+        DEPRECATED__relay_ignore_unused_variables_error exec_time_resolvers inline match module no_inline preloadable
+        prependEdge prependNode raw_response_type refetchable relay relay_test_operation required stream_connection
+        throwOnFieldError updatable waterfall argumentDefinitions arguments
+      ].freeze
+      RELAY_FIELD = "__id" # of every type, in the store of Relay
+      CONDITIONS = { "include" => false, "skip" => true }.freeze # with which the Relay compiler leaves out a selection
+      private_constant :Nodes, :RELAY_FIELD, :CONDITIONS
 
       # The names are those of the directives that the schema does not define.
       def initialize(document, names)
         @names = names
+        @relay = names.include?("relay")
         @definition, *fragments = document.definitions
         @fragments = fragments.to_h { |fragment| [fragment.name, fragment] }
         @sent = {}
@@ -50,7 +60,18 @@ module GraphQL
 
       def client?(selection) = @names.include?("client") && selection.directives.any? { |directive| directive.name == "client" }
       def typename?(selection) = selection.is_a?(Nodes::Field) && selection.name == "__typename"
-      def dropped?(selection) = selection.is_a?(Nodes::FragmentSpread) && @fragments.key?(selection.name) && fragment(selection.name).nil?
+
+      def dropped?(selection)
+        return true if @relay && (never?(selection) || (selection.is_a?(Nodes::Field) && selection.name == RELAY_FIELD))
+
+        selection.is_a?(Nodes::FragmentSpread) && @fragments.key?(selection.name) && fragment(selection.name).nil?
+      end
+
+      def never?(selection)
+        selection.directives.any? do |directive|
+          CONDITIONS.key?(directive.name) && directive.arguments.any? { |argument| argument.value == CONDITIONS[directive.name] }
+        end
+      end
 
       def fragment(name)
         @sent.fetch(name) do

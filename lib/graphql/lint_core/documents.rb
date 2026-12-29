@@ -46,6 +46,10 @@ module GraphQL
         def kind = operation? ? node.operation_type : "fragment"
         def operation? = node.is_a?(GraphQL::Language::Nodes::OperationDefinition)
         def fragment? = !operation?
+
+        # Whether the Relay compiler reads the file.
+        def relay? = source.relay?
+
         def location = source.location(node.line, node.col)
       end
 
@@ -56,6 +60,7 @@ module GraphQL
 
       Unit = Data.define(:definition, :document, :fragments, :sources, :fragment_aliases, :dynamic) do
         def operation = definition.operation? ? definition : nil
+        def relay? = [definition, *fragments].any?(&:relay?)
       end
 
       class DocumentSet
@@ -156,7 +161,7 @@ module GraphQL
             cached = source.text.match?(CACHE_ACCESS)
             @dynamic[path] = templates.any?(&:dynamic?)
 
-            source = SourceFile.new(path: path, text: text)
+            source = SourceFile.new(path: path, text: text, relay: templates.any?(&:relay))
           end
           @sources << source
           definitions = if templates

@@ -77,7 +77,8 @@ module GraphQL
         # The default warden hides types that no root type leads to, and validation then says that they do not exist.
         @warden = GraphQL::Schema::Warden::NullWarden.new(context: GraphQL::Query::NullContext.instance, schema: @schema)
         # A schema that defines them describes what the client resolves, too.
-        @client_directives = ClientDirectives::NAMES.reject { |name| @schema.directives.key?(name) }
+        @client_directives = ClientDirectives::NAMES - @schema.directives.keys
+        @relay_directives = (ClientDirectives::NAMES | ClientDirectives::RELAY_NAMES) - @schema.directives.keys
         @client_directive = /@(?:#{Regexp.union(@client_directives)})\b/
         @client_sources = {}.compare_by_identity
         @validator = GraphQL::StaticValidation::Validator.new(schema: @schema,
@@ -98,23 +99,31 @@ module GraphQL
       end
 
       def validate_unit(unit)
-        document = sent_document(unit)
+        document, aliases = sent_document(unit)
         return [] unless document
 
         query = GraphQL::Query.new(@schema, document: document, warden: @warden)
         errors = @validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map(&:to_h)
         unused, others = errors.partition { |error| error.dig("extensions", "code") == "variableNotUsed" }
         unused = unit.dynamic ? [] : really_unused(unused, unit.document) if unused.any?
-        (others + unused).map { |error| diagnostic(error, unit) }
+        found = (others + unused).map { |error| diagnostic(error, unit, aliases) }
+        found.uniq { |item| [item.rule_id, item.message, item.location] } # The same fragment, with other arguments
       end
 
       private
 
+      # The document, and the names of the fragments that are renamed in it.
       def sent_document(unit)
+        if unit.relay?
+          filled = RelayArguments.new(unit.document)
+          aliases = filled.aliases.transform_values { |name| unit.fragment_aliases.fetch(name, name) }
+          return [ClientDirectives.new(filled.document, @relay_directives).document, unit.fragment_aliases.merge(aliases)]
+        end
+
         marked = [unit.definition, *unit.fragments].any? do |definition|
           @client_sources.fetch(definition.source) { |source| @client_sources[source] = source.text.match?(@client_directive) }
         end
-        marked ? ClientDirectives.new(unit.document, @client_directives).document : unit.document
+        [marked ? ClientDirectives.new(unit.document, @client_directives).document : unit.document, unit.fragment_aliases]
       end
 
       # The validator skips what is below an unknown field, and calls the variables there unused. An unknown fragment may use any,
@@ -138,9 +147,8 @@ module GraphQL
         end
       end
 
-      def diagnostic(error, unit)
-        unless unit.fragment_aliases.empty?
-          aliases = unit.fragment_aliases
+      def diagnostic(error, unit, aliases)
+        unless aliases.empty?
           matcher = /\b(?:#{Regexp.union(aliases.keys)})\b/
           error = restore_fragment_names(error, matcher, aliases)
         end

@@ -10,6 +10,7 @@ module GraphQL
       INTERPOLATION = /\$\{(?<code>(?:[^{}]|\{\g<code>\})*+)\}/
       # After a slash, `graphql` ends the path of an ordinary template, unless the slash ends a comment.
       TAG = %r{(?:(?<![\w$.]|[^*]/)(?:gql|graphql)\s*(?:\(\s*)?(?:/\*.*?\*/\s*)?+ | /\*\s*GraphQL\s*\*/\s*)`}mx
+      RELAY = /\bgraphql\s*`\z/ # Others call a function: graphql(`...`)
       # Comments and strings come first, so that a template in them does not count. Strings end with the line, because the
       # apostrophe of a text in JSX starts none. A slash starts a regular expression only where a value is due.
       TOKEN = %r{
@@ -18,7 +19,7 @@ module GraphQL
         #{TAG}(?<document>(?:\\.|#{INTERPOLATION}|[^`\\])*+)`
       }mx
 
-      Template = Data.define(:line, :column, :text, :code) do
+      Template = Data.define(:line, :column, :text, :code, :relay) do
         # Whether an expression stands for a part of a definition, and not for whole ones such as ${UserFields} at the end.
         # Without its closing brace, a template is wrong whatever the expressions are.
         def dynamic?
@@ -64,10 +65,11 @@ module GraphQL
           line += code.count("\n")
           next unless document
 
+          tag = code
           code = document
           document = document.gsub(INTERPOLATION) { |expression| blank(expression) }
           column = masked.length - (masked.rindex("\n") || -1)
-          templates << Template.new(line: line, column: column, text: document, code: code) if document.match?(/\S/)
+          templates << Template.new(line: line, column: column, text: document, code: code, relay: tag.match?(RELAY)) if document.match?(/\S/)
           masked << document << " "
           line += document.count("\n")
         end

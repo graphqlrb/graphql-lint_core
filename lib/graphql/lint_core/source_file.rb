@@ -10,8 +10,8 @@ module GraphQL
 
       attr_reader :path, :text, :kind, :lines
 
-      def initialize(path:, text:, kind: :sdl, prelude: false, generated: false)
-        @path, @kind, @prelude, @generated = path, kind, prelude, generated
+      def initialize(path:, text:, kind: :sdl, prelude: false, generated: false, relay: false)
+        @path, @kind, @prelude, @generated, @relay = path, kind, prelude, generated, relay
         raise InputError, "Expected UTF-8 text in #{path}." unless text.is_a?(String)
 
         @text = text.dup.force_encoding(Encoding::UTF_8)
@@ -23,6 +23,7 @@ module GraphQL
 
       def prelude? = @prelude
       def generated? = @generated
+      def relay? = @relay
 
       # graphql-ruby 2.6.10 computes incorrect columns on an unterminated final line.
       def parse_text = text.end_with?("\n") ? text : text + "\n"
