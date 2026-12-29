@@ -25,3 +25,4 @@
 - Read the documents in JavaScript, TypeScript, Vue, and Svelte files, such as ``gql`query { id }` ``.
 - Accept `@deprecated` on a non-null argument or input field with a default value, which the specification allows. Open Collective's public schema could not be read.
 - Accept a schema that defines the built-in scalars, such as `scalar Int`. Some tools print them.
+- Show how to fix a finding in the `github`, `sarif`, and `markdown` formats too. An annotation said that a connection is invalid, but not which field it lacks.

@@ -49,12 +49,16 @@ module GraphQL
         record.coordinate ? " (#{record.coordinate})" : ""
       end
 
+      def advice(record)
+        [record.message, record.suggestion].compact.join("\n")
+      end
+
       def github(record)
         command = record.severity == :info ? "notice" : record.severity.to_s
         position = record.location
         attributes = { file: position&.path, line: position&.line, col: position&.column, title: record.rule_id }
         properties = attributes.compact.map { |key, value| "#{key}=#{github_escape(value, property: true)}" }
-        "::#{command} #{properties.join(",")}::#{github_escape(record.message)}"
+        "::#{command} #{properties.join(",")}::#{github_escape(advice(record))}"
       end
 
       def github_escape(value, property: false)
@@ -91,7 +95,7 @@ module GraphQL
 
       def sarif_result(record)
         item = {
-          ruleId: record.rule_id, level: LEVELS.fetch(record.severity), message: { text: record.message },
+          ruleId: record.rule_id, level: LEVELS.fetch(record.severity), message: { text: advice(record) },
           partialFingerprints: { primaryLocationLineHash: record.fingerprint }
         }
         location = {}
@@ -117,7 +121,7 @@ module GraphQL
           position = record.location
           target = [position&.path, position&.line, position&.column].compact.join(":")
           target = record.coordinate if target.empty?
-          cells = [record.severity, record.rule_id, target, record.message].map { |cell| markdown_escape(cell) }
+          cells = [record.severity, record.rule_id, target, advice(record)].map { |cell| markdown_escape(cell) }
           row = "| #{cells.join(" | ")} |"
           if length + row.length + 1 > MAX_MARKDOWN - 100
             lines << "" << "#{diagnostics.length - index} additional diagnostics were omitted."

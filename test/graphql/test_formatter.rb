@@ -39,7 +39,7 @@ class TestFormatter < Minitest::Test
   def test_github
     assert_equal <<~TEXT, render("github")
       ::error title=core/input-error::No such file.
-      ::error file=a b.graphql,line=3,col=5,title=names::Bad name `x`,%0A50%25 done::
+      ::error file=a b.graphql,line=3,col=5,title=names::Bad name `x`,%0A50%25 done::%0ARename it.
       ::warning file=a b.graphql,line=4,title=names::Long name.
       ::notice file=b.graphql,title=size::Large.
     TEXT
@@ -92,7 +92,7 @@ class TestFormatter < Minitest::Test
         "columnKind" => "unicodeCodePoints",
         "results" => [
           { "ruleId" => "core/input-error", "level" => "error", "message" => { "text" => "No such file." }, "partialFingerprints" => fingerprints[0] },
-          { "ruleId" => "names", "level" => "error", "message" => { "text" => "Bad name `x`,\n50% done::" }, "partialFingerprints" => fingerprints[1],
+          { "ruleId" => "names", "level" => "error", "message" => { "text" => "Bad name `x`,\n50% done::\nRename it." }, "partialFingerprints" => fingerprints[1],
             "locations" => [{
               "physicalLocation" => { "artifactLocation" => { "uri" => "a%20b.graphql" }, "region" => { "startLine" => 3, "startColumn" => 5, "endLine" => 6 } },
               "logicalLocations" => [{ "fullyQualifiedName" => "Query.x" }]
@@ -118,7 +118,7 @@ class TestFormatter < Minitest::Test
       | Severity | Rule | Location | Message |
       | --- | --- | --- | --- |
       | error | core/input-error |  | No such file. |
-      | error | names | a b.graphql:3:5 | Bad name \\`x\\`, 50% done:: |
+      | error | names | a b.graphql:3:5 | Bad name \\`x\\`, 50% done:: Rename it. |
       | warning | names | a b.graphql:4 | Long name. |
       | info | size | b.graphql | Large. |
     TEXT
