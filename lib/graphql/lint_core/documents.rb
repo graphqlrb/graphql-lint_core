@@ -88,6 +88,7 @@ module GraphQL
           @unresolved_names = {}
           @candidates = []
           @imports = {}
+          @copies = {} # By the name of a fragment, whether its definitions are equal
           @dynamic = {} # The files with a template of which an expression makes a part
           @ordinals = Hash.new(0)
           @issues = []
@@ -285,6 +286,7 @@ module GraphQL
                 local = candidates.select { |candidate| candidate.path == definition.path }
                 candidates = local if !local.empty? || @resolution == "same_file"
                 candidates = imported(definition.source, candidates) if candidates.size > 1
+                candidates = one_copy(definition, candidates, candidates_by_name) if candidates.size > 1
                 if candidates.size == 1
                   @edges[definition] << [node, candidates.first]
                   @targets[node] = candidates.first
@@ -321,6 +323,28 @@ module GraphQL
             end
           end.uniq
           found.size == 1 ? found : candidates
+        end
+
+        # Copies in several files, as code generators write them, make no difference to the operation.
+        def one_copy(definition, candidates, by_name)
+          return candidates unless candidates.uniq(&:path).size == candidates.size && copies?(candidates.first.name, by_name)
+
+          @candidates.concat(candidates)
+          [candidates.find { |candidate| File.extname(candidate.path) == File.extname(definition.path) } || candidates.first]
+        end
+
+        # Whether all fragments of this name are equal, and all those that they spread.
+        def copies?(name, by_name)
+          @copies.fetch(name) do
+            @copies[name] = true # for a cycle
+            fragments = by_name.fetch(name, [])
+            @copies[name] = fragments.map { |fragment| fragment.node.to_query_string }.uniq.size < 2 &&
+              fragments.first(1).all? { |fragment| spread_names(fragment.node).all? { |spread| copies?(spread, by_name) } }
+          end
+        end
+
+        def spread_names(node)
+          node.selections.flat_map { |item| item.is_a?(GraphQL::Language::Nodes::FragmentSpread) ? [item.name] : spread_names(item) }
         end
 
         def import_targets(path, source)

@@ -43,3 +43,4 @@
 - Do not report a template as invalid when a `${...}` in it stands for a part of a definition, such as ``gql`{ ${field}(first: 1) { id } }` ``. An `info` says that it was not checked. Variables that such an expression may use are not called unused.
 - Do not take the end of a URL such as `` `${host}/graphql` `` for the start of a document.
 - Treat the fragments of a JavaScript file that calls `readFragment`, `writeFragment`, `updateFragment` or `watchFragment` as used.
+- Resolve a spread of a fragment with several definitions when they are all equal, such as those of a `.graphql` file and of the code generated from it.

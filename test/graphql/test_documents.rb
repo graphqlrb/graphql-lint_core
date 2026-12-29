@@ -109,7 +109,7 @@ class TestDocuments < Minitest::Test
   end
 
   def test_the_candidates_of_an_ambiguous_fragment_are_related
-    diagnostic = set("a.gql" => "query A { user { ...F } }", "b.gql" => "fragment F on User { id }", "c.gql" => "\nfragment F on User { id }").diagnostics.first
+    diagnostic = set("a.gql" => "query A { user { ...F } }", "b.gql" => "fragment F on User { id }", "c.gql" => "\nfragment F on User { name }").diagnostics.first
     assert_equal [["Candidate definition", "b.gql", 1], ["Candidate definition", "c.gql", 2]],
       diagnostic.related.map { |item| [item[:message], item[:location].path, item[:location].line] }
   end
@@ -131,7 +131,7 @@ class TestDocuments < Minitest::Test
     documents = {
       "q.gql" => "query Q { user { ...Bits name { ...Bits } } ...A }",
       "a.gql" => "fragment A on Query { ...Bits } fragment Bits on Query { id }",
-      "b.gql" => "fragment Bits on Query { id }"
+      "b.gql" => "fragment Bits on Query { __typename }"
     }
     assert_equal ["spec/scalar-leafs"], errors(documents).map(&:rule_id)
 

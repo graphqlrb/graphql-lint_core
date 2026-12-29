@@ -56,6 +56,31 @@ class LintCoreOperationsTest < Minitest::Test
     assert_equal "Fragment `Bits` has 2 definitions, and no `#import` comment selects one of them: `app/admin/bits.gql`, `app/shared/bits.gql`.", set.diagnostics.first.message
   end
 
+  def test_equal_copies_of_a_fragment_resolve_a_spread
+    outer = "fragment Outer on Query { a { ...Inner } }"
+    inner = "fragment Inner on Query { name }"
+    documents = {
+      "a.api.ts" => "gql`#{outer.sub(" {", " {\n ")} ${Inner}`; gql`#{inner}`; gql`query A { ...Outer }`", "a.graphql" => "query B { ...Outer }",
+      "outer.graphql" => outer, "z/outer.graphql" => outer, "inner.graphql" => inner
+    }
+    set = document_set(documents)
+    assert_empty set.diagnostics
+    assert_equal({ "a.api.ts" => [["A"], ["A"]], "outer.graphql" => [["B"]], "z/outer.graphql" => [[]], "inner.graphql" => [["B"]] },
+      set.fragments.group_by(&:path).transform_values { |fragments| fragments.map { |fragment| set.operations_for(fragment) } })
+    assert set.candidate?(set.fragments.find { |fragment| fragment.path == "z/outer.graphql" })
+
+    refute document_set("q.gql" => "{ ...F }", "f.gql" => "fragment F on Query { name }").then { |other| other.candidate?(other.fragments.first) }
+    loop = { "a" => "fragment A on Query { ...B }", "b" => "fragment B on Query { ...A }" }
+    set = document_set("q.gql" => "{ ...A }", **loop.flat_map { |name, text| [["#{name}.gql", text], ["z/#{name}.gql", text]] }.to_h)
+    assert_equal %w[spec/no-fragment-cycles], set.diagnostics.map(&:rule_id).uniq
+
+    unclear = ->(changes) { document_set({ **documents, "a.api.ts" => "query" }.merge(changes)).diagnostics.filter_map { |item| item.data[:fragment] } }
+    assert_empty unclear.({})
+    assert_equal %w[Outer Inner Inner], unclear.({ "other.graphql" => inner.sub("name", "id") })
+    assert_equal %w[Outer], unclear.({ "z/outer.graphql" => outer.sub("a {", "b {") })
+    assert_equal %w[Outer], unclear.({ "a.graphql" => "query B { ...Outer } #{outer} #{outer}" }).uniq
+  end
+
   def test_aliases_name_the_directories_of_import_comments
     documents = {
       "app/js/bits.gql" => "fragment Bits on Query { ...More }",
@@ -92,7 +117,7 @@ class LintCoreOperationsTest < Minitest::Test
   end
 
   def test_names_a_few_of_the_files_that_define_a_fragment
-    message = ->(count) { document_set("q.gql" => "{ ...F }", **(1..count).to_h { |number| ["#{number}.gql", "fragment F on Query { name }"] }).diagnostics.first.message[/them: (.*)/, 1] }
+    message = ->(count) { document_set("q.gql" => "{ ...F }", **(1..count).to_h { |number| ["#{number}.gql", "fragment F on Query { a#{number} }"] }).diagnostics.first.message[/them: (.*)/, 1] }
     assert_equal ["`1.gql`, `2.gql`, `3.gql`, `4.gql`.", "`1.gql`, `2.gql`, `3.gql`, and 2 more."], [message.(4), message.(5)]
   end
 
