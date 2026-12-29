@@ -61,6 +61,12 @@ module GraphQL
         end
       end
 
+      # The default warden hides types that no root type leads to, and validation then says that they do not exist. The
+      # specification also has the built-in scalars in every schema, but GraphQL-Ruby only in those that use them.
+      class AllTypes < GraphQL::Schema::Warden::NullWarden
+        def get_type(name) = super || GraphQL::Schema::BUILT_IN_TYPES[name]
+      end
+
       VALIDATION_RULES = (GraphQL::StaticValidation::ALL_RULES - EXCLUDED_RULES).map do |rule|
         if rule == GraphQL::StaticValidation::OneOfInputObjectsAreValid &&
             Gem::Version.new(GraphQL::VERSION) < Gem::Version.new("2.6.16")
@@ -74,8 +80,7 @@ module GraphQL
         @schema = loaded_schema.schema
         @timeout = timeout
         @max_errors = max_errors
-        # The default warden hides types that no root type leads to, and validation then says that they do not exist.
-        @warden = GraphQL::Schema::Warden::NullWarden.new(context: GraphQL::Query::NullContext.instance, schema: @schema)
+        @warden = AllTypes.new(context: GraphQL::Query::NullContext.instance, schema: @schema)
         # A schema that defines them describes what the client resolves, too.
         @client_directives = ClientDirectives::NAMES - @schema.directives.keys
         @relay_directives = (ClientDirectives::NAMES | ClientDirectives::RELAY_NAMES) - @schema.directives.keys

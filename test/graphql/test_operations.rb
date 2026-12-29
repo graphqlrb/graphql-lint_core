@@ -186,6 +186,17 @@ class LintCoreOperationsTest < Minitest::Test
     assert_match(/No such type Missing/, messages.last)
   end
 
+  def test_built_in_scalars_exist_in_every_schema
+    loaded = Core::SchemaLoader.load("-", stdin: StringIO.new("type Query { ok(n: Int): Int }"))
+    set = document_set("a.graphql" => "query A($id: ID!, $date: Date) { ok(id: $id, date: $date) }")
+    messages = Core::OperationValidator.new(loaded).validate(set).map(&:message)
+    assert_equal ["Date isn't a defined input type (on $date)", "Field 'ok' doesn't accept argument 'date'",
+      "Field 'ok' doesn't accept argument 'id'"], messages.sort
+
+    set = document_set("a.graphql" => "query A($f: Float) { ok(n: $f) }")
+    assert_equal ["spec/variables-in-allowed-position"], Core::OperationValidator.new(loaded).validate(set).map(&:rule_id)
+  end
+
   def test_undefined_variables_in_one_of_objects_are_reported
     set = document_set("query.gql" => "query Q { choose(input: { tag: $undefined }) }")
     loaded = Core::SchemaLoader.load("-", stdin: StringIO.new("type Query { choose(input: Choice): Int } input Choice @oneOf { tag: Int }"))

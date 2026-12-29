@@ -46,3 +46,4 @@
 - Resolve a spread of a fragment with several definitions when they are all equal, such as those of a `.graphql` file and of the code generated from it.
 - Validate an operation as Apollo Client sends it, which is without the parts marked with `@client` and without `@connection`, `@nonreactive` and `@unmask`. A schema that defines one of these directives keeps it in the validation.
 - Validate the operations in ``graphql`...` `` templates as Relay sends them. The arguments that `@arguments` passes take the place of the variables in `@argumentDefinitions`, and directives of Relay such as `@refetchable` and `@required` go away. `Definition#relay?` tells such an operation or fragment, and `DocumentSet#adds?` a field that the Relay compiler may add to operations, such as `id`.
+- Accept a variable of a built-in type such as `ID` that the schema does not use. After the last argument of the type `ID` was removed, a second message said that `ID` is not defined.
