@@ -41,9 +41,9 @@ class TestTemplateLiterals < Minitest::Test
 
   def test_keeps_the_place_of_every_character
     text = "const あ = 1;\r\nconst A = gql`{ é } ${B}\n# graphql`\nconst C = gql`{ c }`; // \"\n"
-    masked, documents = Core::TemplateLiterals.extract(text)
+    masked, templates = Core::TemplateLiterals.extract(text)
     assert_equal "#{" " * 12}\r\n#{" " * 14}{ é }     \n# graphql \n#{" " * 14}{ c }#{" " * 7}\n", masked
-    assert_equal ["\n#{" " * 14}{ é }     \n# graphql\n", "\n\n\n#{" " * 14}{ c }\n"], documents
+    assert_equal ["\n#{" " * 14}{ é }     \n# graphql\n", "\n\n\n#{" " * 14}{ c }\n"], templates.map(&:padded)
   end
 
   def test_reads_each_template_of_a_file_as_a_document
@@ -67,6 +67,21 @@ class TestTemplateLiterals < Minitest::Test
     assert_equal [["spec/executable-definitions", "a.gql", 1], ["spec/executable-definitions", "server.ts", 1]],
       set.diagnostics.map { |item| [item.rule_id, *item.location.to_a.first(2)] }
     assert_equal 1, set.operations.size
+  end
+
+  # Read together, these templates would make other documents than each one makes alone.
+  def test_no_template_ends_in_the_next_one
+    {
+      "gql`query A`;\ngql`{ a } query B { b }`" => [["<anonymous>@a.ts#1", 2, 5], ["B", 2, 11]],
+      "gql`{ a { b`; gql`c } } query B { b }`" => [],
+      "gql`{ a { b }`;\ngql`c }\nquery B { b }`" => [],
+      "gql`{ a }`; gql`# note`; gql`{ b }`" => [["<anonymous>@a.ts#1", 1, 5], ["<anonymous>@a.ts#2", 1, 30]],
+      "gql`{ a }`; gql`\n # あ\n , query B { b } fragment F on Q { a }`; gql`type T { a: Int }`; gql`{ d } # é`; gql`{ c }`" =>
+        [["<anonymous>@a.ts#1", 1, 5], ["B", 3, 4], ["<anonymous>@a.ts#3", 3, 70], ["<anonymous>@a.ts#4", 3, 86]]
+    }.each do |text, operations|
+      set = Core::DocumentSet.new({ "a.ts" => text })
+      assert_equal operations, set.operations.map { |item| [item.display_name, *item.location.to_a[1, 2]] }, text
+    end
   end
 
   def test_anonymous_operations_of_one_template_are_not_alone
@@ -94,5 +109,5 @@ class TestTemplateLiterals < Minitest::Test
 
   private
 
-  def documents(text) = Core::TemplateLiterals.extract(text).last
+  def documents(text) = Core::TemplateLiterals.extract(text).last.map(&:text)
 end

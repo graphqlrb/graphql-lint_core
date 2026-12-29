@@ -17,22 +17,40 @@ module GraphQL
         `(?<document>(?:\\.|#{INTERPOLATION}|[^`\\])*+)`
       }mx
 
-      # Returns the text with spaces for all that is not GraphQL, and each document alone, at its line and column.
+      Template = Data.define(:line, :column, :text) do
+        # The template alone, at its line and column.
+        def padded = "#{"\n" * (line - 1)}#{" " * (column - 1)}#{text}\n"
+
+        # The line and column of the first token.
+        def start
+          ignored = text[/\A(?:[\s,]|#.*)*+/]
+          breaks = ignored.count("\n")
+          [line + breaks, breaks.zero? ? column + ignored.length : ignored.length - ignored.rindex("\n")]
+        end
+      end
+
+      # Returns the text with spaces for all that is not GraphQL, and the templates.
       def self.extract(text)
+        return ["", []] unless text.match?(/gql|graphql/i)
+
         scanner = StringScanner.new(text)
         masked = +""
-        documents = []
+        templates = []
+        line = 1
         while (chunk = scanner.scan_until(TOKEN))
           document = scanner[:document]
-          next masked << blank(chunk) unless document
+          code = document ? chunk.delete_suffix("#{document}`") : chunk
+          masked << blank(code)
+          line += code.count("\n")
+          next unless document
 
-          masked << blank(chunk.delete_suffix("#{document}`"))
-          indent = masked.length - (masked.rindex("\n") || -1) - 1
-          document = document.gsub(INTERPOLATION) { |code| blank(code) }
-          documents << "#{"\n" * masked.count("\n")}#{" " * indent}#{document}\n" if document.match?(/\S/)
+          document = document.gsub(INTERPOLATION) { |expression| blank(expression) }
+          column = masked.length - (masked.rindex("\n") || -1)
+          templates << Template.new(line: line, column: column, text: document) if document.match?(/\S/)
           masked << document << " "
+          line += document.count("\n")
         end
-        [masked << blank(scanner.rest), documents]
+        [masked << blank(scanner.rest), templates]
       end
 
       def self.blank(text) = text.gsub(/[^\r\n]/, " ")

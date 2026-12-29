@@ -134,32 +134,51 @@ module GraphQL
 
         def parse(path, text)
           source = SourceFile.new(path: path, text: text)
-          parts = [source.parse_text]
           if TemplateLiterals::EXTENSIONS.include?(File.extname(path))
-            text, parts = TemplateLiterals.extract(source.text)
-            return if parts.empty?
+            text, templates = TemplateLiterals.extract(source.text)
+            return if templates.empty?
 
             source = SourceFile.new(path: path, text: text)
           end
           @sources << source
-          definitions = parts.filter_map { |part| parse_part(part, source) }
+          definitions = if templates
+            parse_together(templates, source) || templates.filter_map { |template| parse_part(template.padded, source) }
+          else
+            [parse_part(source.parse_text, source)].compact
+          end
           @documents << Document.new(source: source, definitions: definitions.flatten) if definitions.any?
         rescue InputError => error
           @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
             message: error.message, location: Location.new(path: path, line: 1, column: 1))
         end
 
-        def parse_part(text, source)
-          nodes = GraphQL.parse(text, filename: source.path).definitions
-          # A template without operations is a schema, such as the type definitions of Apollo Server.
-          return if TemplateLiterals::EXTENSIONS.include?(File.extname(source.path)) && nodes.none? { |node| executable?(node) }
+        # GraphQL-Ruby counts the lines before a template again for each one, which takes long in a file with a thousand.
+        # Returns nothing unless every template starts with a definition, because one could end in the next template.
+        def parse_together(templates, source)
+          nodes = GraphQL.parse(source.parse_text, filename: source.path).definitions
+          starts = templates.to_set(&:start)
+          groups = nodes.slice_when { |_, node| starts.include?(source.location(node).to_a[1, 2]) }.to_a
+          return unless groups.map { |group| source.location(group.first).to_a[1, 2] } == starts.to_a
 
-          executable_definitions(nodes, source)
+          groups.filter_map { |group| definitions_of(group, source) }
+        rescue GraphQL::ParseError
+          nil
+        end
+
+        def parse_part(text, source)
+          definitions_of(GraphQL.parse(text, filename: source.path).definitions, source)
         rescue GraphQL::ParseError => error
           location = source.location(error.line || 1, error.col || 1)
           @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
             message: error.message, location: location)
           nil
+        end
+
+        def definitions_of(nodes, source)
+          # A template without operations is a schema, such as the type definitions of Apollo Server.
+          return if TemplateLiterals::EXTENSIONS.include?(File.extname(source.path)) && nodes.none? { |node| executable?(node) }
+
+          executable_definitions(nodes, source)
         end
 
         def executable?(node)

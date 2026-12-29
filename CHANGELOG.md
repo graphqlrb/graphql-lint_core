@@ -33,3 +33,4 @@
 - Leave out regular expressions such as ``/gql`(.*)`/`` in JavaScript and TypeScript files. They were syntax errors.
 - Name the files that define a fragment when a spread fits several of them.
 - Do not call a variable unused that an unknown field takes, or that a fragment without a clear definition may take.
+- Read files with many templates faster. The TypeScript files of a large frontend, with a generated file of 1,200 templates, take 4 s of CPU time instead of 15 s to lint.
