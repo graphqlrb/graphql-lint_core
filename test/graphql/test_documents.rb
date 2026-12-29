@@ -175,6 +175,19 @@ class TestDocuments < Minitest::Test
     assert_equal 2, errors(documents, max_errors: 2).size
   end
 
+  def test_a_variable_below_an_error_is_not_unused
+    {
+      "query Q($a: ID, $b: ID) { none(id: $a) { id } }" => %w[$b],
+      "query Q($a: ID, $b: ID) { none(ids: [[{ id: $a }]]) id @none(id: $b) }" => [],
+      "query Q($a: ID) { ...None }" => [],
+      "query Q($a: ID, $b: ID) { ...F } fragment F on Query { none(id: $a) }" => %w[$b],
+      "query Q($a: ID = 1, $b: ID) { id }" => %w[$a $b]
+    }.each do |text, unused|
+      found = errors({ "q.gql" => text }).select { |item| item.rule_id == "spec/no-unused-variables" }
+      assert_equal unused, found.map { |item| item.message[/\$\w+/] }, text
+    end
+  end
+
   def test_a_validation_that_takes_too_long_is_a_warning
     slow = Class.new(GraphQL::Schema::Scalar) do
       graphql_name "Slow"

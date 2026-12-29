@@ -29,3 +29,7 @@
 - Compare names regardless of how acronyms are written with `Naming.equivalent?`, for rules that derive one name from another.
 - Report the line of a definition instead of the first line of its description. An annotation could be far from the changed line, where GitHub does not show it in the diff.
 - Apply `graphql-lint-disable-next-line` above a description to the definition too. It did not suppress rules about names.
+- Leave out templates that hold only type definitions, such as the `typeDefs` of Apollo Server and Apollo Client. They were errors of `spec/executable-definitions`.
+- Leave out regular expressions such as ``/gql`(.*)`/`` in JavaScript and TypeScript files. They were syntax errors.
+- Name the files that define a fragment when a spread fits several of them.
+- Do not call a variable unused that an unknown field takes, or that a fragment without a clear definition may take.

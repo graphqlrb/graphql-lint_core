@@ -9,9 +9,10 @@ module GraphQL
       EXTENSIONS = %w[.js .jsx .mjs .cjs .ts .tsx .mts .cts .vue .svelte].freeze
       INTERPOLATION = /\$\{(?<code>(?:[^{}]|\{\g<code>\})*+)\}/
       # Comments and strings come first, so that a template in them does not count. Strings end with the line, because the
-      # apostrophe of a text in JSX starts none.
+      # apostrophe of a text in JSX starts none. A slash starts a regular expression only where a value is due.
       TOKEN = %r{
         //[^\n]* | /\*(?!\s*GraphQL\s*\*/).*?\*/ | "(?:\\.|[^"\\\n])*+" | '(?:\\.|[^'\\\n])*+' |
+        [(\[,=:!&|?][ \t]*/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*+\]|[^/\\\[\n])++/ |
         (?:(?<![\w$.])(?:gql|graphql)\s*(?:\(\s*)?(?:/\*.*?\*/\s*)?+ | /\*\s*GraphQL\s*\*/\s*)
         `(?<document>(?:\\.|#{INTERPOLATION}|[^`\\])*+)`
       }mx

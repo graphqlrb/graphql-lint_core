@@ -150,12 +150,22 @@ module GraphQL
         end
 
         def parse_part(text, source)
-          executable_definitions(GraphQL.parse(text, filename: source.path).definitions, source)
+          nodes = GraphQL.parse(text, filename: source.path).definitions
+          # A template without operations is a schema, such as the type definitions of Apollo Server.
+          return if TemplateLiterals::EXTENSIONS.include?(File.extname(source.path)) && nodes.none? { |node| executable?(node) }
+
+          executable_definitions(nodes, source)
         rescue GraphQL::ParseError => error
           location = source.location(error.line || 1, error.col || 1)
           @diagnostics << Diagnostic.new(rule_id: "core/syntax-error", severity: :error,
             message: error.message, location: location)
           nil
+        end
+
+        def executable?(node)
+          case node
+          when GraphQL::Language::Nodes::OperationDefinition, GraphQL::Language::Nodes::FragmentDefinition then true
+          end
         end
 
         def executable_definitions(nodes, source)
@@ -265,7 +275,9 @@ module GraphQL
         def unresolved_message(name, candidates)
           return "Fragment `#{name}` could not be resolved." if candidates.empty?
 
-          "Fragment `#{name}` has #{candidates.size} definitions, and no `#import` comment selects one of them."
+          places = candidates.map { |candidate| "`#{candidate.path}`" }.uniq
+          places = [*places.first(3), "and #{places.size - 3} more"] if places.size > 4
+          "Fragment `#{name}` has #{candidates.size} definitions, and no `#import` comment selects one of them: #{places.join(", ")}."
         end
 
         def find_cycles

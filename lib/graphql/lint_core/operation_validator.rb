@@ -95,12 +95,24 @@ module GraphQL
 
       def validate_unit(unit)
         query = GraphQL::Query.new(@schema, document: unit.document, warden: @warden)
-        @validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map do |error|
-          diagnostic(error.to_h, unit)
-        end
+        errors = @validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map(&:to_h)
+        unused, others = errors.partition { |error| error.dig("extensions", "code") == "variableNotUsed" }
+        unused = really_unused(unused, unit.document) if unused.any?
+        (others + unused).map { |error| diagnostic(error, unit) }
       end
 
       private
+
+      # The validator skips what is below an unknown field, and calls the variables there unused. An unknown fragment may use any.
+      def really_unused(errors, document)
+        nodes = [document]
+        nodes.each { |node| nodes.concat(node.children) }
+        fragments = nodes.grep(GraphQL::Language::Nodes::FragmentDefinition).map(&:name)
+        return [] if nodes.grep(GraphQL::Language::Nodes::FragmentSpread).any? { |spread| !fragments.include?(spread.name) }
+
+        used = nodes.grep(GraphQL::Language::Nodes::VariableIdentifier).map(&:name)
+        errors.reject { |error| used.include?(error.dig("extensions", "variableName")) }
+      end
 
       def restore_fragment_names(value, matcher, aliases)
         case value

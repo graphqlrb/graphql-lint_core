@@ -18,13 +18,18 @@ class TestTemplateLiterals < Minitest::Test
       "gql`{ a } ${B} ${c({ d: `e` })}`" => "{ a }",
       "gql`{ a(b: \"\\`\") }`" => "{ a(b: \"\\`\") }",
       "<p>Don't</p>; gql`{ a }`" => "{ a }",
-      "const url = 'https://a.test/*'; gql`{ a }`" => "{ a }"
+      "const url = 'https://a.test/*'; gql`{ a }`" => "{ a }",
+      "x = /[/`]\\//; gql`{ a }`" => "{ a }",
+      "a = b / c; gql`{ a }`; d / e" => "{ a }",
+      "<a>:/ </a>; gql`{ a }`" => "{ a }",
+      "/*#__PURE__*/gql`{ a }`" => "{ a }"
     }.each { |text, document| assert_equal [document], documents(text).map(&:strip), text }
   end
 
   def test_leaves_what_is_no_document
     ["`{ a }`", "sql`{ a }`", "mygql`{ a }`", "$gql`{ a }`", "client.gql`{ a }`", "gqlError `{ a }`", "gql``", "gql`${A}\n${B}`",
-      "// gql`{ a }`", "/* gql`{ a }` */", "/**\n * gql`{ a }`\n */", "\"gql`{ a }`\"", "'\\'gql`{ a }`'", "gql`{ a }", ""].each do |text|
+      "// gql`{ a }`", "/* gql`{ a }` */", "/**\n * gql`{ a }`\n */", "\"gql`{ a }`\"", "'\\'gql`{ a }`'", "gql`{ a }",
+      "s.matchAll(/gql`([\\s\\S]*?)`/g)", "a = /b[/]c = gql`(d)`;/g", "a = b ? /gql`c`/ : 1", ""].each do |text|
       assert_empty documents(text), text
     end
   end
@@ -45,16 +50,23 @@ class TestTemplateLiterals < Minitest::Test
     set = Core::DocumentSet.new({ "a.tsx" => <<~TS, "b.ts" => "export const b = 1", "c.graphql" => "query C { ...F }" })
       const A = gql`{ a }`;
       const Broken = gql`{ a(`;
-      const あ = gql`{ b } ${F}`, S = gql`scalar S`;
+      const あ = gql`{ b } ${F}`, S = gql`{ c } scalar S`;
       const F = gql`fragment F on Query { ...G }`;
     TS
     assert_equal %w[a.tsx c.graphql], set.sources.map(&:path)
     assert_equal %w[a.tsx c.graphql], set.documents.map(&:path)
-    assert_equal ["<anonymous>@a.tsx#1", "<anonymous>@a.tsx#2", "C"], set.operations.map(&:display_name)
-    assert_equal [[1, 15], [3, 15], [1, 1]], set.operations.map { |operation| operation.location.to_a[1, 2] }
+    assert_equal ["<anonymous>@a.tsx#1", "<anonymous>@a.tsx#2", "<anonymous>@a.tsx#3", "C"], set.operations.map(&:display_name)
+    assert_equal [[1, 15], [3, 15], [3, 36], [1, 1]], set.operations.map { |operation| operation.location.to_a[1, 2] }
     assert_equal [["core/syntax-error", 2], ["spec/executable-definitions", 3], ["spec/known-fragment-names", 4]],
       set.diagnostics.map { |item| [item.rule_id, item.location.line] }.sort
     assert_equal %w[C], set.operations_for(set.fragments.first)
+  end
+
+  def test_a_template_with_only_type_definitions_is_a_schema
+    set = Core::DocumentSet.new({ "server.ts" => "gql`type Query { a: Int } extend type User { b: Int }`; gql`{ a } scalar S`", "a.gql" => "scalar S" })
+    assert_equal [["spec/executable-definitions", "a.gql", 1], ["spec/executable-definitions", "server.ts", 1]],
+      set.diagnostics.map { |item| [item.rule_id, *item.location.to_a.first(2)] }
+    assert_equal 1, set.operations.size
   end
 
   def test_anonymous_operations_of_one_template_are_not_alone

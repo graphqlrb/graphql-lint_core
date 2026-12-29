@@ -53,7 +53,12 @@ class LintCoreOperationsTest < Minitest::Test
     assert_equal ["Relative"], set.operations_for(set.fragments.find { |fragment| fragment.path == "app/admin/bits.gql" })
     assert_equal ["Alias"], set.operations_for(set.fragments.find { |fragment| fragment.path == "app/shared/bits.gql" })
     assert_equal %w[app/admin/both.gql app/admin/none.gql], set.diagnostics.map { |diagnostic| diagnostic.location.path }
-    assert_equal "Fragment `Bits` has 2 definitions, and no `#import` comment selects one of them.", set.diagnostics.first.message
+    assert_equal "Fragment `Bits` has 2 definitions, and no `#import` comment selects one of them: `app/admin/bits.gql`, `app/shared/bits.gql`.", set.diagnostics.first.message
+  end
+
+  def test_names_a_few_of_the_files_that_define_a_fragment
+    message = ->(count) { document_set("q.gql" => "{ ...F }", **(1..count).to_h { |number| ["#{number}.gql", "fragment F on Query { name }"] }).diagnostics.first.message[/them: (.*)/, 1] }
+    assert_equal ["`1.gql`, `2.gql`, `3.gql`, `4.gql`.", "`1.gql`, `2.gql`, `3.gql`, and 2 more."], [message.(4), message.(5)]
   end
 
   def test_static_validation_uses_the_same_local_fragment_resolution_as_the_walker
