@@ -1,0 +1,24 @@
+# Apart from CI, because GitHub often cancels macOS jobs that wait too long for a runner.
+name: macOS
+on:
+  schedule:
+    - cron: '7 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    env:
+      BUNDLE_GEMFILE: gemfiles/graphql_2_6.gemfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@34b365e1e32b15356c6b9ac5c747c8bcfc9ffd5b # v1.353.0
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - run: bundle exec rake test spikes build

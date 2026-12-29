@@ -18,9 +18,6 @@ jobs:
         ruby: ['3.3', '3.4', '4.0', '4.1']
         gemfile: [graphql_2_5, graphql_2_6]
         include:
-          - os: macos-latest
-            ruby: '4.0'
-            gemfile: graphql_2_6
           - os: windows-latest
             ruby: '4.0'
             gemfile: graphql_2_6
