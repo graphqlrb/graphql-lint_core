@@ -17,7 +17,7 @@ class TestParser < Minitest::Test
 
   def test_leaves_it_to_the_versions_that_count_right
     own = 0
-    TracePoint.new(:call) { |call| own += 1 if call.self.is_a?(Core::Parser) && call.method_id == :initialize && call.path.include?("lint_core") }.enable do
+    TracePoint.new(:call) { |call| own += 1 if call.defined_class == Core::Parser && call.method_id == :initialize }.enable do
       Core::Parser.parse("{ a }", filename: "a.graphql")
     end
     assert_equal Gem::Version.new(GraphQL::VERSION) < Gem::Version.new("2.6.12") ? 1 : 0, own
