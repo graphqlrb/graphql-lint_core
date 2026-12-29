@@ -90,6 +90,15 @@ class TestRelayArguments < Minitest::Test
     assert_equal ["Field 'none' doesn't exist on type 'User'"], validator(SCHEMA).validate_unit(set.units.first).map(&:message)
   end
 
+  def test_the_fields_that_the_compiler_adds
+    names = %w[User.id Query.node Query.node(id:) UserEdge.cursor Users.pageInfo PageInfo PageInfo.endCursor
+      User.idea User.node_id PageInfoX User nodes id]
+    added = ->(tag) { names.select { |name| Core::DocumentSet.new({ "a.js" => "#{tag}`{ a }`", "b.graphql" => "{ b }" }).adds?(name) } }
+    assert_equal names.first(7), added.("graphql")
+    assert_empty added.("gql")
+    refute Core::DocumentSet.new({ "a.js" => "graphql`{ a }`" }).adds?(nil)
+  end
+
   def test_other_clients_have_no_directives_of_relay
     query = "{ user { name @required(action: LOG) } }"
     assert_equal ["spec/known-directives"], errors("gql`#{query}`", &:rule_id)

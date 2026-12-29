@@ -66,7 +66,9 @@ module GraphQL
       class DocumentSet
         IMPORT = /^[ \t]*#[ \t]*import[ \t]+["']([^"'\n]+)["']/
         CACHE_ACCESS = /\b(?:read|write|update|watch)Fragment\b/ # methods of Apollo Client that take a fragment
-        private_constant :IMPORT, :CACHE_ACCESS
+        # What the Relay compiler adds to operations: the id of every object, node(id:) for @refetchable, and the pages of @connection
+        RELAY_ADDS = /\.(?:id|node|cursor|pageInfo)\b|\APageInfo\b/
+        private_constant :IMPORT, :CACHE_ACCESS, :RELAY_ADDS
 
         attr_reader :documents, :operations, :fragments, :diagnostics, :sources, :units, :spreads
 
@@ -103,9 +105,13 @@ module GraphQL
           resolve_spreads
           find_cycles
           build_units
+          @relay = @sources.any?(&:relay?)
           @diagnostics.concat(@issues.map { |definition, attributes| Diagnostic.new(**attributes, operations: operations_for(definition)) })
           @diagnostics.sort_by!(&:sort_key)
         end
+
+        # Whether operations may select this field although no document shows it.
+        def adds?(coordinate) = @relay && coordinate.to_s.match?(RELAY_ADDS)
 
         def resolve(spread_node)
           @targets[spread_node]
