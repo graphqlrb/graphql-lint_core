@@ -162,6 +162,17 @@ class TestSchemaIndex < Minitest::Test
     assert_equal "Coordinate pattern must be a string.", assert_raises(Core::InputError) { Core::CoordinatePattern.new(/a/) }.message
   end
 
+  def test_members_know_where_they_and_their_names_and_descriptions_start
+    index = load(%("""Dates.""" type Query { "Now." now: Int then: Int }\n)).index
+    columns = %w[Query Query.now Query.then].map do |name|
+      member = index.find(name)
+      [member.description_location, member.location, member.name_location].map { |place| place&.column }
+    end
+    assert_equal [[1, 14, 19], [27, 34, 34], [nil, 43, 43]], columns
+    int = index.find("Int")
+    assert_equal [nil, nil, nil], [int.description_location, int.location, int.name_location]
+  end
+
   private
 
   def index = @index ||= load(SDL).index

@@ -39,3 +39,4 @@
 - List errors before warnings in Markdown reports. A report with many warnings left out the errors.
 - Accept `aliases:` for documents, the directories that aliases in `#import "~/user.fragment.graphql"` stand for. They select one of several fragments of a name.
 - Say in `compact` lines, the default outside a terminal, how to fix a problem, such as ``Choose a name such as `getUser`.``
+- Find the positions of types and fields only for the ones that are reported. Comparing two versions of GitLab's schema of 4.4 MB takes 6.8 s of CPU time instead of 8.0 s.

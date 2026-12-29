@@ -4,17 +4,12 @@ module GraphQL
   module LintCore
     # @api public
     class SchemaMember
-      attr_reader :name, :node, :owner, :coordinate, :location, :description,
-        :description_style, :directives, :name_location, :description_location
+      attr_reader :name, :node, :owner, :coordinate, :description, :directives
 
       def initialize(index, name:, node: nil, owner: nil, coordinate: name, nodes: [node], builtin: false)
         @index, @node, @owner, @name, @coordinate = index, node, owner, name, coordinate
         @builtin = builtin
-        source = index.source(node)
         @description = node.description if node.respond_to?(:description)
-        start, @location, @name_location = source&.locations(node)
-        @description_location = start if @description
-        @description_style = source&.description_style(node)
         applications = nodes.compact.flat_map(&:directives)
         @directives = applications.each_with_index.map do |directive, position|
           DirectiveApplication.new(name: directive.name,
@@ -23,6 +18,10 @@ module GraphQL
         end.freeze
       end
 
+      def location = places[1]
+      def name_location = places[2]
+      def description_location = description && places[0]
+      def description_style = @index.source(node)&.description_style(node)
       def builtin? = @builtin || owner&.builtin? || false
       def prelude? = @index.source(node)&.prelude? || owner&.prelude? || false
       def graphql_member = @index.schema&.find(coordinate)
@@ -35,6 +34,11 @@ module GraphQL
         reason = directive.arguments.fetch("reason", nil)
         Deprecation.new(reason: reason.nil? ? "No longer supported" : reason.value,
           location: directive.location, explicit: directive.arguments.key?("reason"))
+      end
+
+      # Most members are never reported, and finding a place takes longer than the rest of a member.
+      private def places
+        @places ||= @index.source(node)&.locations(node) || []
       end
 
       Deprecation = Struct.new(:reason, :location, :explicit, keyword_init: true) do
