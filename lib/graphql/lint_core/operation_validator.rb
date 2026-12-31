@@ -61,6 +61,22 @@ module GraphQL
         end
       end
 
+      # GraphQL-Ruby accepts the spread of a fragment on a union anywhere.
+      module UnionSpreadsArePossible
+        include GraphQL::StaticValidation::FragmentSpreadsArePossible
+
+        Union = Data.define(:unwrap) do
+          def kind = GraphQL::TypeKinds::INTERFACE
+          def graphql_name = unwrap.graphql_name
+        end
+
+        private
+
+        def validate_fragment_in_scope(parent_type, child_type, *)
+          super(parent_type, child_type.kind.union? ? Union.new(child_type) : child_type, *)
+        end
+      end
+
       # The default warden hides types that no root type leads to, and validation then says that they do not exist. The
       # specification also has the built-in scalars in every schema, but GraphQL-Ruby only in those that use them.
       class AllTypes < GraphQL::Schema::Warden::NullWarden
@@ -68,7 +84,9 @@ module GraphQL
       end
 
       VALIDATION_RULES = (GraphQL::StaticValidation::ALL_RULES - EXCLUDED_RULES).map do |rule|
-        if rule == GraphQL::StaticValidation::OneOfInputObjectsAreValid &&
+        if rule == GraphQL::StaticValidation::FragmentSpreadsArePossible
+          UnionSpreadsArePossible
+        elsif rule == GraphQL::StaticValidation::OneOfInputObjectsAreValid &&
             Gem::Version.new(GraphQL::VERSION) < Gem::Version.new("2.6.16")
           OneOfVariableGuard
         else
@@ -88,6 +106,8 @@ module GraphQL
         @client_sources = {}.compare_by_identity
         @validator = GraphQL::StaticValidation::Validator.new(schema: @schema,
           rules: VALIDATION_RULES)
+        @merge_validator = GraphQL::StaticValidation::Validator.new(schema: @schema,
+          rules: [GraphQL::StaticValidation::FieldsWillMerge])
       end
 
       def validate(document_set)
@@ -107,8 +127,8 @@ module GraphQL
         document, aliases = sent_document(unit)
         return [] unless document
 
-        query = GraphQL::Query.new(@schema, document: document, warden: @warden)
-        errors = @validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map(&:to_h)
+        errors = run(@validator, document)
+        errors = run(@merge_validator, in_operation(document)) if errors.empty? && !unit.operation
         unused, others = errors.partition { |error| error.dig("extensions", "code") == "variableNotUsed" }
         unused = unit.dynamic ? [] : really_unused(unused, unit.document) if unused.any?
         found = (others + unused).map { |error| diagnostic(error, unit, aliases) }
@@ -116,6 +136,20 @@ module GraphQL
       end
 
       private
+
+      def run(validator, document)
+        query = GraphQL::Query.new(@schema, document: document, warden: @warden)
+        validator.validate(query, timeout: @timeout, max_errors: @max_errors).fetch(:errors).map(&:to_h)
+      end
+
+      # GraphQL-Ruby compares the fields that operations select, and not those of a fragment that no operation uses.
+      def in_operation(document)
+        fragment = document.definitions.first
+        nodes = GraphQL::Language::Nodes
+        selection = nodes::InlineFragment.new(type: fragment.type, selections: fragment.selections)
+        operation = nodes::OperationDefinition.new(operation_type: "query", selections: [selection])
+        document.merge(definitions: [operation, *document.definitions])
+      end
 
       # The document, and the names of the fragments that are renamed in it.
       def sent_document(unit)

@@ -157,6 +157,26 @@ class LintCoreOperationsTest < Minitest::Test
       diagnostics.map { |diagnostic| [diagnostic.rule_id, diagnostic.location.path] }
   end
 
+  def test_fragments_that_graphql_ruby_does_not_check
+    loaded = Core::SchemaLoader.load("-", stdin: StringIO.new(<<~GRAPHQL))
+      type Query { search: Result size: Int other: Other }
+      union Result = User | Other
+      type User { size: Int name: String }
+      type Other { name: String }
+    GRAPHQL
+    found = lambda do |text|
+      Core::OperationValidator.new(loaded).validate(document_set("a.graphql" => text)).map { |item| [item.rule_id, item.location.line] }
+    end
+    merge = "spec/overlapping-fields-can-be-merged"
+    spread = "spec/possible-fragment-spread"
+    assert_equal [[merge, 2]], found.("fragment Unused on User {\nx: name\nx: size }")
+    assert_equal [[merge, 2]], found.("fragment Unused on User { ...Part }\nfragment Part on User { x: name x: size }")
+    assert_equal [[merge, 2]], found.("query Q { search { ...Part } }\nfragment Part on User { x: name x: size }")
+    assert_empty found.("fragment Unused on User { x: name x: name }")
+    assert_equal [[spread, 2], [spread, 3]], found.("query Q {\n...Results\n... on Result { __typename } }\nfragment Results on Result { __typename }")
+    assert_empty found.("query Q { other { ...Results ... on Result { __typename } } }\nfragment Results on Result { __typename }")
+  end
+
   def test_every_operation_gets_the_same_suggestion
     loaded = Core::SchemaLoader.load(Class.new(GraphQL::Schema).from_definition(
       "type Query { user: User post: Post } type User { name1: Int name2: Int } type Post { names: Int }"
