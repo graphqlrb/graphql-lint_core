@@ -124,6 +124,28 @@ class TestSchemaLoader < Minitest::Test
     assert_equal [true, nil], [loaded.fatal?, loaded.schema]
   end
 
+  def test_accepts_values_that_graphql_ruby_does_not_build
+    loaded = load("-", stdin: StringIO.new(<<~GRAPHQL))
+      directive @tag(a: [Int], b: Any, c: By) on ARGUMENT_DEFINITION | ENUM_VALUE
+      directive @mark(a: [Int]) on SCALAR
+      directive @other(d: [Int!]! = 1 @tag(a: 1)) on FIELD
+      scalar Any @mark(a: null)
+      enum Kind { A @tag(b: { x: 1 }) }
+      input By { xs: [Int!]! = 1, ys: [Float] = [null], z: Int! }
+      type Query { a(xs: [Int!]! = 1, by: By = { xs: 1, z: 1 } @tag(c: { z: 1 }), old: Int @deprecated): Int b(xs: [Int!]!): Int }
+    GRAPHQL
+    assert_empty loaded.diagnostics
+    assert_equal "No longer supported", loaded.schema.query.fields["a"].arguments["old"].deprecation_reason
+    messages = lambda do |text|
+      set = Core::Documents::DocumentSet.new({ "a.graphql" => text })
+      Core::OperationValidator.new(loaded).validate(set).map(&:message)
+    end
+    assert_empty messages.("query Q($xs: [Int!]) { a(xs: $xs, by: { z: 1 }) @other }")
+    assert_equal ["Argument 'xs' on Field 'a' has an invalid value (null). Expected type '[Int!]!'.",
+      "Argument 'z' on InputObject 'By' is required. Expected type Int!", "Field 'b' is missing required arguments: xs"].sort,
+      messages.("{ a(xs: null) x: a(by: {}) b }").sort
+  end
+
   def test_builds_the_schema_from_its_definition_and_extensions
     types = "directive @a on SCHEMA directive @b on SCHEMA type Q { a: Int } type M { a: Int }"
     {

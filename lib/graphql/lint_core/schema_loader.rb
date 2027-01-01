@@ -222,13 +222,45 @@ module GraphQL
       end
 
       def build(document)
-        schema = GraphQL::Schema::BuildFromDefinition.from_document(GraphQL::Schema, document, default_resolve: NULL_RESOLVER)
+        schema = begin
+          from_document(document)
+        rescue StandardError
+          build_without_values(document)
+        end
         LEGACY_RULES.each { |rule| schema.public_send(rule, false) if schema.respond_to?(rule) }
         schema.did_you_mean(remembered_suggestions) if schema.did_you_mean
         schema
       rescue StandardError, SystemStackError => error
         diagnostic("schema-build-error", "Cannot build schema: #{error.message}")
         nil
+      end
+
+      def from_document(document)
+        GraphQL::Schema::BuildFromDefinition.from_document(GraphQL::Schema, document, default_resolve: NULL_RESOLVER)
+      end
+
+      # graphql-ruby cannot build some values that the specification allows, such as the default `[Int] = 1`. The
+      # validation of operations only needs to know which inputs have a default, and none of the custom directives.
+      def build_without_values(document)
+        with_default = {}.compare_by_identity
+        schema = from_document(without_values(document, with_default))
+        fields = schema.types.values.select { |type| type.kind.fields? }.flat_map { |type| type.fields.values }
+        inputs = schema.types.values.select { |type| type.kind.input_object? }
+        [*fields, *inputs, *schema.directives.values].each do |owner|
+          owner.arguments.each_value { |argument| argument.default_value(nil) if with_default[argument.ast_node] }
+        end
+        schema
+      end
+
+      def without_values(node, with_default)
+        members = %i[definitions fields arguments values].select { |member| node.respond_to?(member) }
+        changes = members.to_h { |member| [member, node.public_send(member).map { |child| without_values(child, with_default) }] }
+        if node.respond_to?(:directives)
+          changes[:directives] = node.directives.select { |applied| SchemaIndex::STANDARD_DIRECTIVES.any? { |standard| standard.name == applied.name } }
+        end
+        return node.merge(changes) unless node.is_a?(Nodes::InputValueDefinition)
+
+        node.merge(**changes, default_value: nil).tap { |copy| with_default[copy] = !node.default_value.nil? }
       end
 
       # One removed field makes the same suggestion in every operation that selects it, and each search is slow.
