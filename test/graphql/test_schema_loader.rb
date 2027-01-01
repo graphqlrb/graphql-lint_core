@@ -146,6 +146,12 @@ class TestSchemaLoader < Minitest::Test
       messages.("{ a(xs: null) x: a(by: {}) b }").sort
   end
 
+  def test_accepts_defaults_and_directives_that_contain_themselves
+    ["input N { f: N = {} }", "directive @d(a: E) on ENUM_VALUE enum E { A @d(a: A) }"].each do |text|
+      assert_empty load("-", stdin: StringIO.new("type Query { a: Int } #{text}")).diagnostics, text
+    end
+  end
+
   def test_builds_the_schema_from_its_definition_and_extensions
     types = "directive @a on SCHEMA directive @b on SCHEMA type Q { a: Int } type M { a: Int }"
     {

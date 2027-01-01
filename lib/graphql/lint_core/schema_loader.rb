@@ -224,7 +224,7 @@ module GraphQL
       def build(document)
         schema = begin
           from_document(document)
-        rescue StandardError
+        rescue StandardError, SystemStackError
           build_without_values(document)
         end
         LEGACY_RULES.each { |rule| schema.public_send(rule, false) if schema.respond_to?(rule) }
